@@ -1016,6 +1016,10 @@
     "enabledIntegrations": "Enabled integrations",
     "search": "Search ACP integrations",
     "trustedHelp": "Automatically approve permission requests from this integration. Hard security blocks still apply. Turn off to handle requests through approval.",
+    "forwardMcp": "Forward MCP/connectors",
+    "forwardMcpHelp": "Hand this agent's enabled MCP clients and connectors (including their tokens) to the external runner when a delegated session starts, so it can use them directly. Turn off to keep tokens inside QwenPaw.",
+    "dispatchStandards": "Dispatch coding standards",
+    "dispatchStandardsHelp": "Prepend the project standards file (AGENTS.md, then QWEN.md, then CLAUDE.md) to the first delegated message, and create CLAUDE.md referencing AGENTS.md when missing.",
     "toolParseModes": {
       "call_title": "Call titles",
       "update_detail": "Progress details",

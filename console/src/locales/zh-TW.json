@@ -1335,6 +1335,10 @@
     "enabledIntegrations": "已啟用接入",
     "search": "搜尋 ACP 接入",
     "trustedHelp": "自動批准此接入的許可權請求；安全硬攔截仍然生效。關閉後按請求進行審批。",
+    "forwardMcp": "轉發 MCP／連接器",
+    "forwardMcpHelp": "委派工作階段開始時，將本智能體已啟用的 MCP 用戶端同連接器（包括其權杖）交俾外部執行器直接使用。關閉後權杖只會留喺 QwenPaw 入面。",
+    "dispatchStandards": "派發寫 code 規範",
+    "dispatchStandardsHelp": "將項目規範檔（優先 AGENTS.md，其次 QWEN.md、CLAUDE.md）加到第一條委派訊息前面；缺少 CLAUDE.md 時自動建立引用 AGENTS.md 嘅檔案。",
     "toolParseModes": {
       "call_title": "呼叫標題",
       "update_detail": "進度詳情",

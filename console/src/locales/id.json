@@ -3538,6 +3538,10 @@
     "enabledIntegrations": "Integrasi aktif",
     "search": "Cari integrasi ACP",
     "trustedHelp": "Setujui permintaan izin dari koneksi ini secara otomatis. Pemblokiran keamanan wajib tetap berlaku. Nonaktifkan untuk menyetujui setiap permintaan.",
+    "forwardMcp": "Teruskan MCP/konektor",
+    "forwardMcpHelp": "Saat sesi delegasi dimulai, serahkan klien MCP dan konektor aktif agen ini (termasuk tokennya) ke runner eksternal untuk digunakan langsung. Matikan agar token tetap di dalam QwenPaw.",
+    "dispatchStandards": "Kirim standar pengkodean",
+    "dispatchStandardsHelp": "Tambahkan file standar proyek (AGENTS.md, lalu QWEN.md, lalu CLAUDE.md) di awal pesan delegasi pertama, dan buat CLAUDE.md yang merujuk AGENTS.md bila belum ada.",
     "toolParseModes": {
       "call_title": "Judul panggilan",
       "update_detail": "Detail progres",

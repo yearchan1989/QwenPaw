@@ -8,6 +8,8 @@ export interface ACPAgentConfig {
   args: string[];
   env: Record<string, string>;
   trusted: boolean;
+  forward_mcp?: boolean;
+  dispatch_standards?: boolean;
   tool_parse_mode: ACPToolParseMode;
   stdio_buffer_limit_bytes?: number;
   [key: string]: unknown;

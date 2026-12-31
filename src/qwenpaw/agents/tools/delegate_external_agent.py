@@ -80,16 +80,21 @@ def _get_acp_service() -> Any:
 
     get_service = cast(Callable[[str], Any], get_acp_service)
     init_service = cast(
-        Callable[[str, ACPConfig], Any],
+        Callable[..., Any],
         init_acp_service,
     )
 
     agent_id = get_current_agent_id()
     agent_config = load_agent_config(agent_id)
     acp_config = agent_config.acp or ACPConfig()
+    workspace_dir = str(_current_workspace_dir())
     service = get_service(agent_id)
-    if service is None or getattr(service, "config", None) != acp_config:
-        service = init_service(agent_id, acp_config)
+    if (
+        service is None
+        or getattr(service, "config", None) != acp_config
+        or getattr(service, "workspace_dir", None) != workspace_dir
+    ):
+        service = init_service(agent_id, acp_config, workspace_dir)
     return service
 
 

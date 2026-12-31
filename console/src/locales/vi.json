@@ -1713,6 +1713,10 @@
     "deleteSuccess": "Đã xóa kết nối ACP",
     "deleteFailed": "Không thể xóa kết nối ACP",
     "trustedHelp": "Tự động phê duyệt yêu cầu quyền từ kết nối này. Các chặn bảo mật bắt buộc vẫn có hiệu lực. Tắt để phê duyệt từng yêu cầu.",
+    "forwardMcp": "Chuyển tiếp MCP/trình kết nối",
+    "forwardMcpHelp": "Khi phiên ủy quyền bắt đầu, bàn giao các máy khách MCP và trình kết nối đang bật của agent này (kèm token) cho trình chạy bên ngoài dùng trực tiếp. Tắt để giữ token bên trong QwenPaw.",
+    "dispatchStandards": "Gửi tiêu chuẩn lập trình",
+    "dispatchStandardsHelp": "Thêm tệp tiêu chuẩn dự án (AGENTS.md, rồi QWEN.md, rồi CLAUDE.md) vào đầu tin nhắn ủy quyền đầu tiên và tạo CLAUDE.md tham chiếu AGENTS.md nếu chưa có.",
     "toolParseModes": {
       "call_title": "Tiêu đề lệnh gọi",
       "update_detail": "Chi tiết tiến trình",

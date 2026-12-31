@@ -433,6 +433,8 @@ function ACPPage() {
     form.resetFields();
     form.setFieldsValue({
       ...config,
+      forward_mcp: config?.forward_mcp ?? true,
+      dispatch_standards: config?.dispatch_standards ?? true,
       agentKey: key,
       argsText: stringifyArgs(config?.args),
       envText: stringifyEnv(config?.env),
@@ -456,6 +458,8 @@ function ACPPage() {
       argsText: "",
       envText: "",
       trusted: true,
+      forward_mcp: true,
+      dispatch_standards: true,
       tool_parse_mode: "call_title",
       stdio_buffer_limit_bytes: ACP_DEFAULT_STDIO_BUFFER_LIMIT_BYTES,
     });
@@ -485,6 +489,8 @@ function ACPPage() {
       args: parseArgsText(values.argsText),
       env: parseEnvText(values.envText),
       trusted: Boolean(values.trusted),
+      forward_mcp: values.forward_mcp !== false,
+      dispatch_standards: values.dispatch_standards !== false,
       tool_parse_mode: (values.tool_parse_mode ||
         "call_title") as ACPAgentConfig["tool_parse_mode"],
       stdio_buffer_limit_bytes: Number(

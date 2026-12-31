@@ -108,3 +108,41 @@ def test_workspace_prompt_files_skips_symlink_escape(tmp_path):
     )
 
     assert fragment is None
+
+
+def test_coding_first_injected_for_existing_agent(tmp_path):
+    """Existing agents (old AGENTS.md) get coding-first guidance."""
+    from qwenpaw.runtime.prompt_contributors import CodingFirstContributor
+
+    (tmp_path / "AGENTS.md").write_text("old body", encoding="utf-8")
+    fragment = CodingFirstContributor().contribute_sync(
+        _ctx(tmp_path, ["AGENTS.md"]),
+    )
+    assert fragment is not None
+    assert "## Coding-first" in fragment
+    assert "delegate_external_agent" in fragment
+
+
+def test_coding_first_zh_language(tmp_path):
+    from qwenpaw.runtime.prompt_contributors import CodingFirstContributor
+
+    ctx = _ctx(tmp_path, ["AGENTS.md"])
+    ctx.extras["language"] = "zh-CN"
+    fragment = CodingFirstContributor().contribute_sync(ctx)
+    assert "寫 code 為主" in fragment
+
+
+def test_coding_first_skipped_when_template_already_has_it(tmp_path):
+    """New agents from the updated template must not get it twice."""
+    from qwenpaw.runtime.prompt_contributors import CodingFirstContributor
+
+    (tmp_path / "AGENTS.md").write_text(
+        "## Coding-first\n\nalready here",
+        encoding="utf-8",
+    )
+    assert (
+        CodingFirstContributor().contribute_sync(
+            _ctx(tmp_path, ["AGENTS.md"]),
+        )
+        is None
+    )

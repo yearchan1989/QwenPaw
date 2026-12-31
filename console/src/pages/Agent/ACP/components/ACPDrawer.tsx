@@ -207,6 +207,22 @@ export function ACPDrawer({
         </div>
         <p className={styles.trustHint}>{t("acp.trustedHelp")}</p>
 
+        <div className={styles.switchRow}>
+          <span>{t("acp.forwardMcp")}</span>
+          <Form.Item name="forward_mcp" valuePropName="checked" noStyle>
+            <Switch aria-label={t("acp.forwardMcp")} />
+          </Form.Item>
+        </div>
+        <p className={styles.trustHint}>{t("acp.forwardMcpHelp")}</p>
+
+        <div className={styles.switchRow}>
+          <span>{t("acp.dispatchStandards")}</span>
+          <Form.Item name="dispatch_standards" valuePropName="checked" noStyle>
+            <Switch aria-label={t("acp.dispatchStandards")} />
+          </Form.Item>
+        </div>
+        <p className={styles.trustHint}>{t("acp.dispatchStandardsHelp")}</p>
+
         <Collapse
           ghost
           className={styles.advanced}

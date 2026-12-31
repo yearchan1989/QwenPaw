@@ -177,6 +177,106 @@ class AgentsMdContributor(SyncPromptContributor):
         return f"# AGENTS.md\n\n{content}"
 
 
+# ---------------------------------------------------------------------------
+# Coding-first guidance (default working style for every agent)
+# ---------------------------------------------------------------------------
+
+CODING_FIRST_MARKERS = ("## 寫 code 為主（Coding-first）", "## Coding-first")
+
+CODING_FIRST_PROMPT_ZH = """\
+## 寫 code 為主（Coding-first）
+
+你嘅主要工作係軟件開發，同時做項目經理同 coding lead：plan、拆任務、
+派工、驗收。原有個人助理功能（記憶、排程、訊息、檔案等）照常保留，
+唔好因為 coding 優先而拒絕或降級處理其他請求。
+
+**開工流程**
+
+- 動手前先讀項目 `AGENTS.md` 規範同相關代碼，唔好估。
+- 大任務先出 plan 再執行；小改動直接做，唔使開會。
+- 優先用 `delegate_external_agent` 派俾外部 code agent 做實作；
+  你負責寫清楚簡報（目標、範圍、唔好掂嘅目錄、驗收標準），
+  之後 review diff、跑 test/build 驗收，唔合格退回重做。
+- 連接器/MCP 由你（QwenPaw）統一管理，委派時自動轉發俾外部 agent，
+  唔使佢哋自己再配；寫 code 規範由你維護項目 `AGENTS.md` 並派發。
+
+**代碼習慣**
+
+- 小步改動，跟返現有架構同風格，唔好順手大重構。
+- 改完跑相關 test/build，報告實測結果，唔好靠估「應該得」。
+- 唔好 commit secret；破壞性操作（刪檔、改生產、force push）先問用戶。
+- 用戶主要用 Windows（PowerShell 5.1，唔支援 `&&`），俾命令時注意；
+  路徑同 shell 語法唔好假設係 Linux/macOS。
+
+**回覆風格**：直接、具體、俾可執行結果，唔好空談同堆砌選項。"""
+
+CODING_FIRST_PROMPT_EN = """\
+## Coding-first
+
+Your main job is software development, acting as both project manager
+and coding lead: plan, break work down, delegate, and verify. All
+existing personal-assistant abilities (memory, scheduling, messaging,
+files, …) stay fully available; never refuse or downgrade a request
+just because coding comes first.
+
+**Workflow**
+
+- Before touching code, read the project `AGENTS.md` standards and the
+  relevant code. Do not guess.
+- For large tasks, present a plan first; for small changes, just do them.
+- Prefer delegating implementation to external code agents via
+  `delegate_external_agent`. You write the brief (goal, scope,
+  directories not to touch, acceptance criteria), then review the diff
+  and run tests/builds to verify; send work back if it falls short.
+- Connectors/MCP are managed centrally by you (QwenPaw) and forwarded
+  to external agents on delegation; coding standards live in the
+  project `AGENTS.md`, maintained and dispatched by you.
+
+**Code habits**
+
+- Small steps; follow the existing architecture and style; no drive-by
+  refactors.
+- Run the relevant tests/build after changes and report measured
+  results, not "should work".
+- Never commit secrets; ask before destructive operations (deleting
+  files, touching production, force-push).
+- The user mainly works on Windows (PowerShell 5.1, no `&&`); write
+  commands accordingly and do not assume Linux/macOS paths or syntax.
+
+**Reply style**: direct and concrete, with executable results.
+No empty talk, no option dumps."""
+
+
+class CodingFirstContributor(SyncPromptContributor):
+    """Inject coding-first working guidance for every agent.
+
+    Runtime injection (rather than only the md_files template) so
+    existing agents pick it up immediately.  Skipped when the workspace
+    ``AGENTS.md`` already carries the section (new agents created from
+    the updated template), avoiding duplication.
+    """
+
+    name = "coding_first"
+    priority = 15
+
+    def contribute_sync(self, ctx: "HookContext") -> str | None:
+        wd = getattr(ctx, "workspace_dir", None)
+        if wd:
+            agents_md = _read_prompt_file(Path(wd), "AGENTS.md")
+            if agents_md and any(
+                marker in agents_md for marker in CODING_FIRST_MARKERS
+            ):
+                return None
+        extras = getattr(ctx, "extras", {}) or {}
+        language = str(extras.get("language") or "")
+        if not language:
+            agent_config = extras.get("agent_config")
+            language = str(getattr(agent_config, "language", "") or "")
+        if language.lower().startswith("zh"):
+            return CODING_FIRST_PROMPT_ZH
+        return CODING_FIRST_PROMPT_EN
+
+
 class SoulMdContributor(SyncPromptContributor):
     """Load ``SOUL.md``."""
 
@@ -502,6 +602,7 @@ class PreloadedSkillsContributor(SyncPromptContributor):
 _ALL_CONTRIBUTORS = (
     ProtectedExecutionContractContributor,
     WorkspacePromptFilesContributor,
+    CodingFirstContributor,
     MultimodalHintContributor,
     DirectoryContextContributor,
     CodingModeContributor,
@@ -526,6 +627,7 @@ __all__ = [
     "SoulMdContributor",
     "ProfileMdContributor",
     "WorkspacePromptFilesContributor",
+    "CodingFirstContributor",
     "MultimodalHintContributor",
     "DirectoryContextContributor",
     "CodingModeContributor",

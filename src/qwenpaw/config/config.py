@@ -226,6 +226,12 @@ class ACPAgentConfig(BaseModel):
     args: list[str] = Field(default_factory=list)
     env: Dict[str, str] = Field(default_factory=dict)
     trusted: bool = True
+    # Forward this agent's enabled MCP clients/connectors (including
+    # resolved tokens) to the external runner via ACP mcp_servers.
+    forward_mcp: bool = True
+    # Prepend the project standards file (AGENTS.md/QWEN.md/CLAUDE.md)
+    # to the first delegated message and sync CLAUDE.md.
+    dispatch_standards: bool = True
     tool_parse_mode: str = "call_title"
     stdio_buffer_limit_bytes: int = Field(
         default=50 * 1024 * 1024,

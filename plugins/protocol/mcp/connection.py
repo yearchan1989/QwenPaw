@@ -2,13 +2,14 @@
 """One SDK source owns one MCP transport and its discovery cache."""
 
 import asyncio
-import os
-import sys
 import time
 from collections.abc import Mapping
 
 import httpx
 
+# Canonical implementation lives in qwenpaw.agents.acp.dispatch so the
+# same wrapping applies to stdio servers forwarded to ACP runners.
+from qwenpaw.agents.acp.dispatch import windows_stdio_command
 from qwenpaw.plugins.drivers import DriverCapabilitySpec
 
 from .bindings import implicit_auth_headers, resolve_binding
@@ -23,30 +24,6 @@ from .mcp_stateful_client import (
 )
 from .mcp_streamable_http import HttpAutoClient, _JsonRpcError
 from .results import call_result, plain
-
-# Launchers that ship as .cmd shims on Windows and therefore cannot be
-# spawned directly by CreateProcess (asyncio subprocess exec).
-_WINDOWS_CMD_SHIMS = {"npx", "npm", "yarn", "pnpm", "bunx"}
-
-
-def windows_stdio_command(command, args, platform=None):
-    """Wrap a stdio MCP command in ``cmd /c`` when Windows requires it.
-
-    ``npx`` and friends are ``.cmd`` batch shims on Windows; spawning them
-    directly fails with ``[WinError 193] %1 is not a valid Win32
-    application``. Real executables (``node``, ``uvx``, ``python`` …) and
-    non-Windows platforms pass through unchanged, as does a command that
-    already goes through ``cmd``.
-    """
-    if (platform or sys.platform) != "win32":
-        return command, list(args)
-    base = os.path.basename(str(command).strip().strip('"')).lower()
-    if base in {"cmd", "cmd.exe"}:
-        return command, list(args)
-    stem, _, ext = base.rpartition(".")
-    if base in _WINDOWS_CMD_SHIMS or (stem and ext in {"cmd", "bat"}):
-        return "cmd", ["/c", command, *args]
-    return command, list(args)
 
 
 _CAPABILITY_CACHE_TTL_SECONDS = 10.0

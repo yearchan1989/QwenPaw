@@ -4696,6 +4696,10 @@
     "enabledIntegrations": "有効な連携",
     "search": "ACP 連携を検索",
     "trustedHelp": "この接続からの権限要求を自動承認します。強制的なセキュリティ遮断は引き続き有効です。オフにすると要求ごとに承認を行います。",
+    "forwardMcp": "MCP/コネクタを転送",
+    "forwardMcpHelp": "委任セッション開始時に、このエージェントで有効な MCP クライアントとコネクタ（トークンを含む）を外部ランナーに渡して直接使えるようにします。オフにするとトークンは QwenPaw 内に留まります。",
+    "dispatchStandards": "コーディング規約を配布",
+    "dispatchStandardsHelp": "プロジェクト規約ファイル（AGENTS.md、次に QWEN.md、CLAUDE.md）を最初の委任メッセージの前に付け、CLAUDE.md がなければ AGENTS.md を参照するファイルを作成します。",
     "toolParseModes": {
       "call_title": "呼び出しタイトル",
       "update_detail": "進行状況の詳細",

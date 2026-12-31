@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import asyncio
 import atexit
+import logging
 import os
 import shutil
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 import psutil
@@ -22,7 +24,13 @@ from .core import (
     ACPConfigurationError,
     ACPSessionError,
 )
+from .dispatch import (
+    dispatch_standards_prompt,
+    resolve_forwarded_mcp_servers,
+)
 from .node_runtime import build_acp_process_env
+
+logger = logging.getLogger(__name__)
 
 MessageHandler = Callable[[dict[str, Any], bool], Awaitable[None]]
 
@@ -68,9 +76,16 @@ class _Conversation:
 
 
 class ACPService:
-    def __init__(self, *, config: ACPConfig, agent_id: str | None = None):
+    def __init__(
+        self,
+        *,
+        config: ACPConfig,
+        agent_id: str | None = None,
+        workspace_dir: str | None = None,
+    ):
         self.config = config
         self.agent_id = agent_id
+        self.workspace_dir = workspace_dir
         self._lock = asyncio.Lock()
         self._sessions: dict[tuple[str, str], _Conversation] = {}
 
@@ -90,6 +105,11 @@ class ACPService:
         require_mcp_ready(self.agent_id)
         if restart:
             await self.close_chat_session(chat_id=chat_id, agent=agent)
+            prompt_blocks = self._with_standards_dispatch(
+                agent=agent,
+                cwd=cwd,
+                prompt_blocks=prompt_blocks,
+            )
 
         conversation = await self._get_or_create_session(
             chat_id=chat_id,
@@ -296,6 +316,55 @@ class ACPService:
             )
         return agent_config
 
+    def _with_standards_dispatch(
+        self,
+        *,
+        agent: str,
+        cwd: str,
+        prompt_blocks: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        agent_config = self.config.agents.get(agent)
+        if agent_config is None or not agent_config.dispatch_standards:
+            return prompt_blocks
+        if not prompt_blocks or prompt_blocks[0].get("type") != "text":
+            return prompt_blocks
+        try:
+            dispatched = dispatch_standards_prompt(
+                cwd or ".",
+                str(prompt_blocks[0].get("text", "")),
+            )
+        except Exception:  # noqa: BLE001 - standards must not block work
+            logger.warning(
+                "Standards dispatch failed for runner '%s'",
+                agent,
+                exc_info=True,
+            )
+            return prompt_blocks
+        if dispatched == prompt_blocks[0].get("text"):
+            return prompt_blocks
+        return [
+            {**prompt_blocks[0], "text": dispatched},
+            *prompt_blocks[1:],
+        ]
+
+    async def _forwarded_mcp_servers(
+        self,
+        agent_config: ACPAgentConfig,
+    ) -> list:
+        if not agent_config.forward_mcp or not self.workspace_dir:
+            return []
+        try:
+            return await resolve_forwarded_mcp_servers(
+                Path(self.workspace_dir),
+            )
+        except Exception:  # noqa: BLE001 - forwarding must not block work
+            logger.warning(
+                "MCP forwarding resolution failed; delegating without "
+                "forwarded MCP servers",
+                exc_info=True,
+            )
+            return []
+
     async def _open_conversation(
         self,
         *,
@@ -344,7 +413,24 @@ class ACPService:
                 raise ACPSessionError(
                     f"Protocol mismatch: {initialized.protocol_version}",
                 )
-            new_session = await conn.new_session(cwd=cwd)
+            mcp_servers = await self._forwarded_mcp_servers(agent_config)
+            try:
+                new_session = await conn.new_session(
+                    cwd=cwd,
+                    mcp_servers=mcp_servers or None,
+                )
+            except Exception:
+                if not mcp_servers:
+                    raise
+                # Some runners reject forwarded MCP servers; fall back to
+                # a plain session rather than failing the delegation.
+                logger.warning(
+                    "Runner '%s' rejected forwarded MCP servers; "
+                    "retrying without them",
+                    agent,
+                    exc_info=True,
+                )
+                new_session = await conn.new_session(cwd=cwd)
             return _Conversation(
                 chat_id=chat_id,
                 agent=agent,
@@ -473,9 +559,17 @@ def get_acp_service(agent_id: str | None = None) -> ACPService | None:
     return _acp_services.get(agent_id)
 
 
-def init_acp_service(agent_id: str, config: ACPConfig) -> ACPService:
+def init_acp_service(
+    agent_id: str,
+    config: ACPConfig,
+    workspace_dir: str | None = None,
+) -> ACPService:
     previous_service = _acp_services.get(agent_id)
-    _acp_services[agent_id] = ACPService(config=config, agent_id=agent_id)
+    _acp_services[agent_id] = ACPService(
+        config=config,
+        agent_id=agent_id,
+        workspace_dir=workspace_dir,
+    )
     if previous_service is not None:
         try:
             loop = asyncio.get_running_loop()

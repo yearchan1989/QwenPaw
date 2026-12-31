@@ -569,6 +569,10 @@
     "enabledIntegrations": "Integrações ativadas",
     "search": "Buscar integrações ACP",
     "trustedHelp": "Aprova automaticamente as solicitações de permissão desta conexão. Bloqueios rígidos de segurança continuam ativos. Desative para aprovar as solicitações individualmente.",
+    "forwardMcp": "Encaminhar MCP/conectores",
+    "forwardMcpHelp": "Ao iniciar uma sessão delegada, entregar ao executor externo os clientes MCP e conectores ativados deste agente (incluindo os tokens) para uso direto. Desative para manter os tokens dentro do QwenPaw.",
+    "dispatchStandards": "Enviar padrões de código",
+    "dispatchStandardsHelp": "Adicionar o arquivo de padrões do projeto (AGENTS.md, depois QWEN.md, depois CLAUDE.md) ao início da primeira mensagem delegada e criar CLAUDE.md referenciando AGENTS.md quando ausente.",
     "toolParseModes": {
       "call_title": "Títulos das chamadas",
       "update_detail": "Detalhes do progresso",
