@@ -2,6 +2,8 @@
 """One SDK source owns one MCP transport and its discovery cache."""
 
 import asyncio
+import os
+import sys
 import time
 from collections.abc import Mapping
 
@@ -21,6 +23,31 @@ from .mcp_stateful_client import (
 )
 from .mcp_streamable_http import HttpAutoClient, _JsonRpcError
 from .results import call_result, plain
+
+# Launchers that ship as .cmd shims on Windows and therefore cannot be
+# spawned directly by CreateProcess (asyncio subprocess exec).
+_WINDOWS_CMD_SHIMS = {"npx", "npm", "yarn", "pnpm", "bunx"}
+
+
+def windows_stdio_command(command, args, platform=None):
+    """Wrap a stdio MCP command in ``cmd /c`` when Windows requires it.
+
+    ``npx`` and friends are ``.cmd`` batch shims on Windows; spawning them
+    directly fails with ``[WinError 193] %1 is not a valid Win32
+    application``. Real executables (``node``, ``uvx``, ``python`` …) and
+    non-Windows platforms pass through unchanged, as does a command that
+    already goes through ``cmd``.
+    """
+    if (platform or sys.platform) != "win32":
+        return command, list(args)
+    base = os.path.basename(str(command).strip().strip('"')).lower()
+    if base in {"cmd", "cmd.exe"}:
+        return command, list(args)
+    stem, _, ext = base.rpartition(".")
+    if base in _WINDOWS_CMD_SHIMS or (stem and ext in {"cmd", "bat"}):
+        return "cmd", ["/c", command, *args]
+    return command, list(args)
+
 
 _CAPABILITY_CACHE_TTL_SECONDS = 10.0
 _MAX_STALE_AGE_SECONDS = 60.0
@@ -180,10 +207,14 @@ class MCPConnection:
         connect_kwargs = {}
         if transport == "stdio":
             environment = await self.context.subprocess_environment()
+            command, args = windows_stdio_command(
+                str(endpoint.get("command") or ""),
+                list(endpoint.get("args") or ()),
+            )
             self._client = StdIOStatefulClient(
                 name=self.source.source_id,
-                command=str(endpoint.get("command") or ""),
-                args=list(endpoint.get("args") or ()),
+                command=command,
+                args=args,
                 env={
                     **environment,
                     **resolve_binding(

@@ -556,6 +556,7 @@
       "skills": "Quản lý kỹ năng của tác tử",
       "tools": "Cấu hình các công cụ khả dụng",
       "mcp": "Cấu hình dịch vụ MCP",
+      "connectors": "Kết nối dịch vụ bên ngoài chỉ với một cú nhấp",
       "acp": "Cấu hình tác tử ACP",
       "agentConfig": "Cấu hình hành vi chạy của tác tử",
       "voice": "Nhập liệu bằng giọng nói và phiên âm",

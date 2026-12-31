@@ -16,6 +16,7 @@ const EXPECTED_ROUTES = [
   ["core.skills", "/skills"],
   ["core.skill-pool", "/skill-pool"],
   ["core.tools", "/tools"],
+  ["core.connectors", "/connectors"],
   ["core.mcp", "/mcp"],
   ["core.acp", "/acp"],
   ["core.acp-alias", "/ACP"],

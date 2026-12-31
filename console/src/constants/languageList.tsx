@@ -17,6 +17,7 @@ export interface LanguageConfig {
 export const LANGUAGE_LIST: LanguageConfig[] = [
   { key: "en", label: "English", icon: <SparkEnglish02Line size="1em" /> },
   { key: "zh", label: "简体中文", icon: <SparkChinese02Line size="1em" /> },
+  { key: "zh-TW", label: "繁體中文", icon: <SparkChinese02Line size="1em" /> },
   { key: "ja", label: "日本語", icon: <SparkJapanLine size="1em" /> },
   { key: "ru", label: "Русский", icon: <SparkRusLine size="1em" /> },
   {

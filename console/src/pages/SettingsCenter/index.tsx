@@ -185,6 +185,15 @@ const SETTINGS_GROUPS: SettingsGroupDefinition[] = [
         Icon: Wrench,
       },
       {
+        key: "connectors",
+        labelKey: "nav.connectors",
+        fallback: "Connectors",
+        descriptionKey: "settingsCenter.descriptions.connectors",
+        descriptionFallback: "One-click connections to external services",
+        routeId: "core.connectors",
+        Icon: Plug,
+      },
+      {
         key: "mcp",
         labelKey: "nav.mcp",
         fallback: "MCP",

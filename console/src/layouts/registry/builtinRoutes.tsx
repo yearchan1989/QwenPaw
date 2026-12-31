@@ -38,6 +38,7 @@ const SkillPoolPage = lazyImportWithRetry("../../pages/Settings/SkillPool");
 const ToolsPage = lazyImportWithRetry("../../pages/Agent/Tools");
 const CheckpointsPage = lazyImportWithRetry("../../pages/Agent/Checkpoints");
 const MCPPage = lazyImportWithRetry("../../pages/Agent/MCP");
+const ConnectorsPage = lazyImportWithRetry("../../pages/Agent/Connectors");
 const ACPPage = lazyImportWithRetry("../../pages/Agent/ACP");
 const ModelsPage = lazyImportWithRetry("../../pages/Settings/Models");
 const EnvironmentsPage = lazyImportWithRetry(
@@ -203,6 +204,12 @@ export const BUILTIN_ROUTES: Route[] = [
     path: "/tools",
     component: ToolsPage,
     meta: routeMeta("nav.tools", "Tools", "workspace", "agent"),
+  },
+  {
+    id: "core.connectors",
+    path: "/connectors",
+    component: ConnectorsPage,
+    meta: routeMeta("nav.connectors", "Connectors", "workspace", "agent"),
   },
   {
     id: "core.mcp",

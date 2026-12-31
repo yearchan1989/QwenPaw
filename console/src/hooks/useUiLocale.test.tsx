@@ -16,6 +16,7 @@ afterEach(() => {
 describe("UI locale loading", () => {
   it.each([
     ["zh-CN", "zh-cn"],
+    ["zh-TW", "zh-tw"],
     ["ja-JP", "ja"],
     ["ru_RU", "ru"],
     ["ID-id", "id"],
@@ -42,7 +43,9 @@ describe("UI locale loading", () => {
       .mockRejectedValueOnce(new Error("offline"));
     await expect(loadUiLocale("zh-CN")).rejects.toThrow("offline");
     const retry = loadUiLocale("zh-CN");
-    expect(loadUiLocale("zh-TW")).toBe(retry);
+    expect(loadUiLocale("zh")).toBe(retry);
+    // zh-TW has its own Traditional locale and must not share the zh cache
+    expect(loadUiLocale("zh-TW")).not.toBe(retry);
     expect((await retry).locale).toBe("zh-cn");
     expect(loader).toHaveBeenCalledTimes(2);
   });

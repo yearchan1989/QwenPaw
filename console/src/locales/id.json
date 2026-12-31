@@ -585,6 +585,7 @@
       "skills": "Kelola keterampilan agen",
       "tools": "Konfigurasikan alat yang tersedia",
       "mcp": "Konfigurasikan layanan MCP",
+      "connectors": "Koneksi satu klik ke layanan eksternal",
       "acp": "Konfigurasikan agen ACP",
       "agentConfig": "Konfigurasikan perilaku runtime agen",
       "voice": "Input suara dan transkripsi",

@@ -165,6 +165,15 @@ export const BUILTIN_MENU: MenuItem[] = [
     order: 20,
   },
   {
+    id: "core.connectors",
+    location: "primary.agentScoped",
+    parentId: "core.workspace-group",
+    label: navLabel("nav.connectors", "Connectors"),
+    icon: SparkMcpMcpLine,
+    route: "core.connectors",
+    order: 30,
+  },
+  {
     id: "core.mcp",
     location: "primary.agentScoped",
     parentId: "core.workspace-group",

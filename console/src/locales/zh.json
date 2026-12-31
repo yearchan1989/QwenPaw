@@ -451,6 +451,7 @@
     "market": "技能市场",
     "tools": "工具",
     "mcp": "MCP",
+    "connectors": "连接器",
     "acp": "ACP",
     "agentConfig": "运行配置",
     "agents": "智能体管理",
@@ -654,6 +655,7 @@
       "skills": "管理智能体技能",
       "tools": "配置可用工具",
       "mcp": "配置 MCP 服务",
+      "connectors": "一键连接外部服务",
       "acp": "配置 ACP 智能体",
       "agentConfig": "配置智能体运行行为",
       "voice": "语音输入与转写",
@@ -1602,6 +1604,44 @@
     "renameEntry": "\"{{name}}\" 的新名称：",
     "builtin": "内置",
     "custom": "自定义"
+  },
+  "connectors": {
+    "title": "连接器",
+    "subtitle": "一键把外部服务连接到当前智能体。连接器基于 MCP 运行，每个连接器都会保存为当前智能体的一个 MCP 客户端。",
+    "catalog": "预置连接器",
+    "connected": "已连接",
+    "connectedEmpty": "还没有连接器。从上方选择一个预置连接器，或粘贴一段连接器代码。",
+    "connect": "连接",
+    "reconnect": "更新连接",
+    "alreadyConnected": "已连接——再次连接会更新它的设置。",
+    "pasteTitle": "粘贴连接器代码",
+    "pasteHint": "粘贴别人给你的 JSON 代码，然后填写它要求的字段。",
+    "pastePlaceholder": "在此粘贴连接器 JSON…",
+    "parse": "读取代码",
+    "invalidSnippet": "连接器代码无效：{{reason}}",
+    "fieldRequired": "{{label}} 为必填项",
+    "remove": "移除",
+    "removeConfirm": "移除连接器「{{name}}」？它的 MCP 客户端和已保存的凭据将被删除。",
+    "status": {
+      "active": "已连接",
+      "connecting": "连接中…",
+      "failed": "连接失败",
+      "inactive": "未连接",
+      "disabled": "已禁用"
+    },
+    "secretSaved": "已保存（已隐藏）",
+    "presets": {
+      "figma": "读取 Figma 设计并下载素材，用于设计转代码。需要 Figma 个人访问令牌和 Node.js（npx）。",
+      "github": "通过 GitHub 远程 MCP 服务器使用议题、拉取请求、代码搜索等功能。需要 GitHub 个人访问令牌。",
+      "filesystem": "让当前智能体读写你指定的一个文件夹。通过 npx 在本地运行，需要 Node.js。",
+      "braveSearch": "通过 Brave Search 进行网络和本地搜索。需要 Brave Search API 密钥和 Node.js（npx）。"
+    },
+    "fields": {
+      "figmaToken": "Figma 个人访问令牌",
+      "githubToken": "GitHub 个人访问令牌",
+      "folderPath": "文件夹路径",
+      "braveApiKey": "Brave Search API 密钥"
+    }
   },
   "mcp": {
     "legacyArchived": "部分旧连接未迁移，原配置已备份",

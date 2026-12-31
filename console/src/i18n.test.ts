@@ -48,9 +48,8 @@ describe("i18n initial language (#1604)", () => {
       await new Promise((resolve) => i18n.on("initialized", resolve));
     }
 
-    // ja-JP resolves into the Japanese bundle (nonExplicitSupportedLngs)
-    expect(i18n.language).toBe("ja-JP");
-    expect(i18n.language.startsWith("ja")).toBe(true);
+    // ja-JP is normalized to the supported Japanese bundle
+    expect(i18n.language).toBe("ja");
     expect(i18n.t("common.loading")).toBe("読み込み中...");
     spy.mockRestore();
   });
@@ -426,4 +425,97 @@ describe("chat completion notice translations", () => {
       expect(i18n.t("chat.outputTruncated")).toBe(value);
     },
   );
+});
+
+// ---------------------------------------------------------------------------
+// zh-TW (Traditional Chinese) — script/region-aware resolution so that
+// zh-TW/zh-HK/zh-Hant do not collapse into Simplified "zh".
+// ---------------------------------------------------------------------------
+
+describe("i18n zh-TW resolution", () => {
+  afterEach(() => {
+    localStorage.clear();
+    vi.resetModules();
+  });
+
+  it.each([
+    ["zh-TW", "zh-TW"],
+    ["zh-HK", "zh-TW"],
+    ["zh-MO", "zh-TW"],
+    ["zh-Hant", "zh-TW"],
+    ["zh-Hant-TW", "zh-TW"],
+    ["zh", "zh"],
+    ["zh-CN", "zh"],
+    ["zh-Hans", "zh"],
+    ["zh-Hans-CN", "zh"],
+    ["pt-BR", "pt-BR"],
+    ["ja-JP", "ja"],
+    ["xx-XX", "en"],
+  ])("resolveSupportedLanguage(%s) === %s", async (input, expected) => {
+    const { resolveSupportedLanguage } = await freshI18nModule();
+    expect(resolveSupportedLanguage(input)).toBe(expected);
+  });
+
+  it("serves Traditional Chinese for a persisted zh-TW", async () => {
+    localStorage.setItem("language", "zh-TW");
+    const i18n = await freshI18n();
+    if (!i18n.isInitialized) {
+      await new Promise((resolve) => i18n.on("initialized", resolve));
+    }
+    expect(i18n.resolvedLanguage).toBe("zh-TW");
+    expect(i18n.t("common.loading")).toBe("載入中...");
+    expect(i18n.t("nav.connectors")).toBe("連接器");
+  });
+
+  it("maps a zh-HK browser language to zh-TW on startup", async () => {
+    const spy = vi.spyOn(navigator, "language", "get").mockReturnValue("zh-HK");
+    const i18n = await freshI18n();
+    if (!i18n.isInitialized) {
+      await new Promise((resolve) => i18n.on("initialized", resolve));
+    }
+    expect(i18n.resolvedLanguage).toBe("zh-TW");
+    expect(i18n.t("common.loading")).toBe("載入中...");
+    spy.mockRestore();
+  });
+
+  it("keeps zh and zh-TW distinct across changeLanguage", async () => {
+    const i18n = await freshI18n();
+    if (!i18n.isInitialized) {
+      await new Promise((resolve) => i18n.on("initialized", resolve));
+    }
+    await i18n.changeLanguage("zh-TW");
+    expect(i18n.resolvedLanguage).toBe("zh-TW");
+    expect(i18n.t("common.loading")).toBe("載入中...");
+    await i18n.changeLanguage("zh-CN");
+    expect(i18n.resolvedLanguage).toBe("zh");
+    expect(i18n.t("common.loading")).toBe("加载中...");
+  });
+
+  it("zh-TW has full key and placeholder parity with zh", async () => {
+    const { loadLocale } = await freshI18nModule();
+    const [zh, tw] = await Promise.all([loadLocale("zh"), loadLocale("zh-TW")]);
+    const flatten = (
+      value: Record<string, unknown>,
+      prefix = "",
+    ): Record<string, unknown> =>
+      Object.fromEntries(
+        Object.entries(value).flatMap(([key, item]) =>
+          item && typeof item === "object"
+            ? Object.entries(
+                flatten(item as Record<string, unknown>, `${prefix}${key}.`),
+              )
+            : [[`${prefix}${key}`, item]],
+        ),
+      );
+    const flatZh = flatten(zh);
+    const flatTw = flatten(tw);
+    expect(Object.keys(flatTw).sort()).toEqual(Object.keys(flatZh).sort());
+    const placeholders = /{{[^}]+}}/g;
+    for (const [key, value] of Object.entries(flatZh)) {
+      if (typeof value !== "string") continue;
+      expect(String(flatTw[key]).match(placeholders)?.sort(), key).toEqual(
+        value.match(placeholders)?.sort(),
+      );
+    }
+  });
 });

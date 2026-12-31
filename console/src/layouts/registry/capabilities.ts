@@ -55,7 +55,7 @@ export function isAgentMenuItemAvailable(
   if (id === "core.agent-group") return showSkills || showTools || showMcp;
   if (id === "core.skills") return showSkills;
   if (id === "core.tools") return showTools;
-  if (id === "core.mcp") return showMcp;
+  if (id === "core.mcp" || id === "core.connectors") return showMcp;
   return true;
 }
 

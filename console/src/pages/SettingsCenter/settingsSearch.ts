@@ -76,6 +76,7 @@ export const SETTINGS_SEARCH_KEYS: Record<string, string[]> = {
     "tools.asyncExecution",
     "tools.webSearchProviderLabel",
   ],
+  connectors: ["connectors.title", "connectors.catalog"],
   mcp: ["mcp.qwenpawManaged", "mcp.create", "mcp.tools"],
   acp: ["acp.nodeSettings", "acp.nodePath", "acp.command", "acp.trusted"],
   import: [

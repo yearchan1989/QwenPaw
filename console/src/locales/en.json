@@ -452,6 +452,7 @@
     "market": "Skill Market",
     "tools": "Tools",
     "mcp": "MCP",
+    "connectors": "Connectors",
     "acp": "ACP",
     "agentConfig": "Configuration",
     "agents": "Agent Management",
@@ -655,6 +656,7 @@
       "skills": "Manage agent skills",
       "tools": "Configure available tools",
       "mcp": "Configure MCP services",
+      "connectors": "One-click connections to external services",
       "acp": "Configure ACP agents",
       "agentConfig": "Configure agent runtime behavior",
       "voice": "Speech input and transcription",
@@ -1794,6 +1796,44 @@
     "renameEntry": "New name for \"{{name}}\":",
     "builtin": "Built-in",
     "custom": "Custom"
+  },
+  "connectors": {
+    "title": "Connectors",
+    "subtitle": "Connect external services to this agent in one click. Connectors run on top of MCP; each one is stored as an MCP client for the current agent.",
+    "catalog": "Preset connectors",
+    "connected": "Connected",
+    "connectedEmpty": "No connectors yet. Pick a preset above or paste a connector snippet.",
+    "connect": "Connect",
+    "reconnect": "Update connection",
+    "alreadyConnected": "Connected — connecting again updates its settings.",
+    "pasteTitle": "Paste a connector snippet",
+    "pasteHint": "Paste the JSON snippet you were given, then fill in any fields it asks for.",
+    "pastePlaceholder": "Paste connector JSON here…",
+    "parse": "Read snippet",
+    "invalidSnippet": "Invalid connector snippet: {{reason}}",
+    "fieldRequired": "{{label}} is required",
+    "remove": "Remove",
+    "removeConfirm": "Remove connector \"{{name}}\"? Its MCP client and stored credentials will be deleted.",
+    "status": {
+      "active": "Connected",
+      "connecting": "Connecting…",
+      "failed": "Connection failed",
+      "inactive": "Not connected",
+      "disabled": "Disabled"
+    },
+    "secretSaved": "Saved (hidden)",
+    "presets": {
+      "figma": "Read Figma designs and download assets for design-to-code. Needs a Figma personal access token and Node.js (npx).",
+      "github": "Issues, pull requests, code search and more via GitHub's remote MCP server. Needs a GitHub personal access token.",
+      "filesystem": "Let this agent read and write files in one folder you choose. Runs locally via npx; needs Node.js.",
+      "braveSearch": "Web and local search via Brave Search. Needs a Brave Search API key and Node.js (npx)."
+    },
+    "fields": {
+      "figmaToken": "Figma personal access token",
+      "githubToken": "GitHub personal access token",
+      "folderPath": "Folder path",
+      "braveApiKey": "Brave Search API key"
+    }
   },
   "mcp": {
     "legacyArchived": "Some legacy connections were not migrated. The original configuration was backed up.",

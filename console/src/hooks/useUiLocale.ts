@@ -16,6 +16,13 @@ export const uiLocaleLoaders = {
     ]);
     return locale.default;
   },
+  "zh-TW": async () => {
+    const [locale] = await Promise.all([
+      import("antd/locale/zh_TW"),
+      import("dayjs/locale/zh-tw"),
+    ]);
+    return locale.default;
+  },
   ja: async () => {
     const [locale] = await Promise.all([
       import("antd/locale/ja_JP"),
@@ -43,12 +50,15 @@ type UiLanguage = keyof typeof uiLocaleLoaders;
 const cache = new Map<UiLanguage, Promise<Locale>>();
 
 export function loadUiLocale(language: string): Promise<Locale> {
-  const shortLanguage = language.toLowerCase().split(/[-_]/)[0];
-  const key = (
-    Object.prototype.hasOwnProperty.call(uiLocaleLoaders, shortLanguage)
+  const normalized = language.replace(/_/g, "-");
+  const exact = (Object.keys(uiLocaleLoaders) as UiLanguage[]).find(
+    (locale) => locale.toLowerCase() === normalized.toLowerCase(),
+  );
+  const shortLanguage = normalized.toLowerCase().split("-")[0];
+  const key = (exact ??
+    (Object.prototype.hasOwnProperty.call(uiLocaleLoaders, shortLanguage)
       ? shortLanguage
-      : "en"
-  ) as UiLanguage;
+      : "en")) as UiLanguage;
   const cached = cache.get(key);
   if (cached) return cached;
   const loading = uiLocaleLoaders[key]().catch((error: unknown) => {

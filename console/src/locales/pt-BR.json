@@ -3701,6 +3701,7 @@
       "skills": "Gerenciar skills do agente",
       "tools": "Configurar ferramentas disponíveis",
       "mcp": "Configurar serviços MCP",
+      "connectors": "Conexões com serviços externos em um clique",
       "acp": "Configurar agentes ACP",
       "agentConfig": "Configurar o comportamento de execução do agente",
       "voice": "Entrada de voz e transcrição",

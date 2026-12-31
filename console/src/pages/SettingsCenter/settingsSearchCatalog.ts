@@ -164,6 +164,15 @@ export const SETTINGS_SEARCH_GROUPS: SettingsSearchGroup[] = [
     keys: ["heartbeat.activeStart", "heartbeat.activeEnd"],
   },
   {
+    page: "connectors",
+    path: "connectors.title",
+    keys: [
+      "connectors.catalog",
+      "connectors.pasteTitle",
+      "connectors.connected",
+    ],
+  },
+  {
     page: "mcp",
     path: "mcp.create",
     surface: "mcp-client",

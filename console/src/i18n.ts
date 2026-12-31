@@ -8,6 +8,8 @@ export const localeLoaders = {
   en: () => Promise.resolve(en),
   ru: () => import("./locales/ru.json").then((module) => module.default),
   zh: () => import("./locales/zh.json").then((module) => module.default),
+  "zh-TW": () =>
+    import("./locales/zh-TW.json").then((module) => module.default),
   ja: () => import("./locales/ja.json").then((module) => module.default),
   "pt-BR": () =>
     import("./locales/pt-BR.json").then((module) => module.default),
@@ -21,14 +23,23 @@ const localeCache = new Map<SupportedLanguage, Promise<LocaleResource>>([
   ["en", Promise.resolve(en)],
 ]);
 
-function resolveSupportedLanguage(language: string): SupportedLanguage {
-  const normalized = language.toLowerCase();
+export function resolveSupportedLanguage(language: string): SupportedLanguage {
+  const normalized = language.toLowerCase().replace(/_/g, "-");
   const exact = (Object.keys(localeLoaders) as SupportedLanguage[]).find(
     (locale) => locale.toLowerCase() === normalized,
   );
   if (exact) return exact;
 
-  const prefix = normalized.split("-")[0];
+  // Chinese needs script/region awareness: prefix matching alone would
+  // collapse zh-TW/zh-HK/zh-Hant into Simplified "zh".
+  const parts = normalized.split("-");
+  if (parts[0] === "zh") {
+    return parts.some((part) => ["tw", "hk", "mo", "hant"].includes(part))
+      ? "zh-TW"
+      : "zh";
+  }
+
+  const prefix = parts[0];
   const byPrefix = (Object.keys(localeLoaders) as SupportedLanguage[]).find(
     (locale) => locale.toLowerCase().split("-")[0] === prefix,
   );
@@ -69,25 +80,27 @@ const localeBackend: BackendModule = {
 const initialLanguage =
   localStorage.getItem("language") || navigator.language || "en";
 const localeCodes = Object.keys(localeLoaders) as SupportedLanguage[];
-// nonExplicitSupportedLngs reduces a region-qualified code to its language
-// part before matching supportedLngs, so "pt-BR" is looked up as "pt" and
-// rejected unless that alias is also registered.
-const languageOnlyAliases = localeCodes
-  .filter((code) => code.includes("-"))
-  .map((code) => code.split("-")[0])
-  .filter((code) => !localeCodes.includes(code as SupportedLanguage));
-const supportedLngs = [...localeCodes, ...languageOnlyAliases];
 
 const i18n = createInstance();
+
+// Normalize every language switch through resolveSupportedLanguage:
+// i18next's own matching (nonExplicitSupportedLngs) reduces zh-TW to zh,
+// which would silently serve Simplified Chinese to Traditional users.
+const originalChangeLanguage = i18n.changeLanguage.bind(i18n);
+i18n.changeLanguage = (language, callback) =>
+  originalChangeLanguage(
+    language ? resolveSupportedLanguage(language) : language,
+    callback,
+  );
 
 export const i18nReady = i18n
   .use(localeBackend)
   .use(initReactI18next)
   .init({
-    lng: initialLanguage,
+    lng: resolveSupportedLanguage(initialLanguage),
     fallbackLng: "en",
-    supportedLngs,
-    nonExplicitSupportedLngs: true,
+    supportedLngs: localeCodes,
+    nonExplicitSupportedLngs: false,
     partialBundledLanguages: true,
     interpolation: {
       escapeValue: false,
