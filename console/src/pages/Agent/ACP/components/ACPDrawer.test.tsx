@@ -21,6 +21,13 @@ vi.mock("@/hooks/useAppMessage", () => ({
     modal: { confirm },
   }),
 }));
+vi.mock("../../../../api", () => ({
+  default: {
+    listProviders: vi.fn().mockResolvedValue([]),
+    getQwenCodeStatus: vi.fn().mockResolvedValue(null),
+    installQwenCode: vi.fn(),
+  },
+}));
 vi.mock("@/components/interaction/SettingsDrawer", () => ({
   SettingsDrawer: ({
     children,

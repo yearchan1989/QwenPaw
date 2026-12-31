@@ -435,6 +435,10 @@ function ACPPage() {
       ...config,
       forward_mcp: config?.forward_mcp ?? true,
       dispatch_standards: config?.dispatch_standards ?? true,
+      qwenCodeModel:
+        config?.model_provider_id && config?.model_id
+          ? `${config.model_provider_id}::${config.model_id}`
+          : undefined,
       agentKey: key,
       argsText: stringifyArgs(config?.args),
       envText: stringifyEnv(config?.env),
@@ -491,6 +495,18 @@ function ACPPage() {
       trusted: Boolean(values.trusted),
       forward_mcp: values.forward_mcp !== false,
       dispatch_standards: values.dispatch_standards !== false,
+      model_provider_id:
+        targetKey === "qwen_code"
+          ? values.qwenCodeModel
+            ? String(values.qwenCodeModel).split("::")[0] || ""
+            : ""
+          : existingConfig.model_provider_id || "",
+      model_id:
+        targetKey === "qwen_code" && values.qwenCodeModel
+          ? String(values.qwenCodeModel).split("::").slice(1).join("::")
+          : targetKey === "qwen_code"
+          ? ""
+          : existingConfig.model_id || "",
       tool_parse_mode: (values.tool_parse_mode ||
         "call_title") as ACPAgentConfig["tool_parse_mode"],
       stdio_buffer_limit_bytes: Number(

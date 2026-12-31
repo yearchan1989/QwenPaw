@@ -175,13 +175,28 @@ def build_acp_mcp_servers(
     return servers
 
 
-async def resolve_forwarded_mcp_servers(workspace_dir: Path) -> list:
+async def resolve_forwarded_mcp_servers(
+    workspace_dir: Path,
+    agent_id: str | None = None,
+) -> list:
     """Resolve the agent's enabled MCP cards into ACP mcp_servers entries.
 
+    Inherited global connectors are reconciled into the workspace first,
+    so the forwarded set matches what the agent itself can use.
     Credential resolution mirrors ``HarnessCapabilityResolver``.  A card
     that fails to resolve is skipped and logged; it never fails the whole
     delegation.  Secret values are never logged.
     """
+    if agent_id:
+        try:
+            from ...app.global_resources import reconcile_agent
+
+            await reconcile_agent(agent_id, Path(workspace_dir))
+        except Exception:  # noqa: BLE001 - forwarding must not block work
+            logger.warning(
+                "Global connector reconcile failed before ACP forwarding",
+                exc_info=True,
+            )
     from ...app.driver_config_service import DriverConfigService
     from ...drivers.constants import (
         CREDENTIAL_ALIAS_DEFAULT,
@@ -305,24 +320,84 @@ def ensure_claude_md(cwd: str | Path) -> bool:
     return True
 
 
-def dispatch_standards_prompt(cwd: str | Path, message: str) -> str:
-    """Prepend project coding standards to the first delegated message.
+GLOBAL_STANDARDS_MAX_BYTES = 16 * 1024
 
-    Also syncs ``CLAUDE.md``.  Returns ``message`` unchanged when there is
-    no readable standards file.
+
+def _cap_text(content: str, max_bytes: int, label: str) -> str:
+    raw = content.encode("utf-8")
+    if len(raw) <= max_bytes:
+        return content
+    capped = raw[:max_bytes].decode("utf-8", errors="replace").strip()
+    return (
+        capped
+        + f"\n\n[QwenPaw: {label}過長，已截斷至 {max_bytes // 1024}KB。]"
+    )
+
+
+def merged_standards(
+    cwd: str | Path,
+    agent_id: str | None = None,
+) -> str | None:
+    """Global standards first, project standards second (project wins).
+
+    Returns ``None`` when neither exists / global is empty or not shared
+    with this agent, preserving the previous behaviour.
+    """
+    sections: list[str] = []
+    if agent_id:
+        try:
+            from ...app.global_resources import global_standards_for_agent
+
+            global_content = global_standards_for_agent(agent_id)
+        except Exception:  # noqa: BLE001 - standards must not block work
+            logger.warning(
+                "Could not read global standards",
+                exc_info=True,
+            )
+            global_content = ""
+        if global_content:
+            sections.append(
+                "----- 全域寫 code 規範開始 -----\n"
+                + _cap_text(
+                    global_content,
+                    GLOBAL_STANDARDS_MAX_BYTES,
+                    "全域規範",
+                )
+                + "\n----- 全域寫 code 規範完 -----",
+            )
+    project = read_standards(cwd)
+    if project is not None:
+        filename, content = project
+        sections.append(
+            f"----- 項目寫 code 規範開始（{filename}）-----\n"
+            f"{content}\n"
+            "----- 項目寫 code 規範完 -----",
+        )
+    if not sections:
+        return None
+    return "\n\n".join(sections)
+
+
+def dispatch_standards_prompt(
+    cwd: str | Path,
+    message: str,
+    agent_id: str | None = None,
+) -> str:
+    """Prepend merged coding standards to the first delegated message.
+
+    Also syncs ``CLAUDE.md``.  Returns ``message`` unchanged when there
+    are no global (shared) or project standards.
     """
     ensure_claude_md(cwd)
-    standards = read_standards(cwd)
-    if standards is None:
+    content = merged_standards(cwd, agent_id=agent_id)
+    if content is None:
         return message
-    filename, content = standards
     header = (
-        f"【QwenPaw 派發：項目寫 code 規範（{filename}）】\n"
-        "以下係呢個項目嘅寫 code 規範，由 QwenPaw 統一派發，"
-        "請嚴格跟隨；同任務指示有衝突時，以任務指示為準並指出衝突。\n"
-        "----- 規範開始 -----\n"
-        f"{content}\n"
-        "----- 規範完 -----\n\n"
+        "【QwenPaw 派發：寫 code 規範】\n"
+        "以下規範由 QwenPaw 統一派發：全域規範在前、項目規範在後，"
+        "兩者有衝突時以項目規範為準；同任務指示有衝突時，"
+        "以任務指示為準並指出衝突。請嚴格跟隨。\n"
+        f"{content}\n\n"
         "【任務】\n"
     )
     return header + message

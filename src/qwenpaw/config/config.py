@@ -232,6 +232,12 @@ class ACPAgentConfig(BaseModel):
     # Prepend the project standards file (AGENTS.md/QWEN.md/CLAUDE.md)
     # to the first delegated message and sync CLAUDE.md.
     dispatch_standards: bool = True
+    # Qwen Code hosting: when both are set, QwenPaw dispatches this
+    # provider/model to the qwen_code runner via process env at launch,
+    # so Qwen Code needs no separate /auth or model configuration.
+    # Empty means the runner keeps its own login/configuration.
+    model_provider_id: str = ""
+    model_id: str = ""
     tool_parse_mode: str = "call_title"
     stdio_buffer_limit_bytes: int = Field(
         default=50 * 1024 * 1024,

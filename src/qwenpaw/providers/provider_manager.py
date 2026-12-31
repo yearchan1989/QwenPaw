@@ -58,6 +58,7 @@ from .provider_update_fields import (
 )
 from .plugin_provider_registry import PluginProviderRegistry
 from .provider_annotations import ProviderAnnotationService
+from .provider_discovery_policy import CUSTOM_CHAT_MODEL_NAMES
 
 logger = logging.getLogger(__name__)
 
@@ -694,7 +695,83 @@ class ProviderManager(
             )
         return provider_key
 
-    async def add_custom_provider(self, provider_data: ProviderInfo):
+    def _apply_provider_template(
+        self,
+        provider_payload: Dict,
+        template_provider_id: str,
+    ) -> None:
+        """Copy capability declarations from a built-in provider template.
+
+        A relay that serves the same models over an identical API differs
+        from the official provider only by endpoint and key, so the new
+        custom provider inherits the template's protocol, thinking
+        declarations and model catalog (including per-model thinking
+        controls). Credentials, endpoint and identity always come from the
+        user-supplied payload, never from the template.
+        """
+        template_key = self._normalize_provider_id(template_provider_id)
+        template = self.builtin_providers.get(template_key)
+        if template is None:
+            raise ProviderError(
+                message=(
+                    f"Template provider '{template_provider_id}' not found; "
+                    "only built-in providers can be used as templates."
+                ),
+            )
+        if template.chat_model not in CUSTOM_CHAT_MODEL_NAMES:
+            raise ProviderError(
+                message=(
+                    f"Template provider '{template_provider_id}' uses "
+                    f"protocol '{template.chat_model}', which custom "
+                    "providers do not support."
+                ),
+            )
+        provider_payload["chat_model"] = template.chat_model
+        provider_payload["thinking_param_style"] = (
+            template.thinking_param_style
+        )
+        provider_payload["reasoning_effort_options"] = list(
+            template.reasoning_effort_options,
+        )
+        provider_payload["thinking_budget_range"] = list(
+            template.thinking_budget_range,
+        )
+        provider_payload["default_thinking_control"] = (
+            template.default_thinking_control.model_dump()
+            if template.default_thinking_control is not None
+            else None
+        )
+        # Template catalog models become user-owned extra_models so they
+        # stay editable/deletable like any custom-provider model. Models
+        # the user supplied explicitly win on ID conflicts. Availability
+        # probe results describe the official endpoint, not the relay, so
+        # they reset to unverified.
+        user_models = provider_payload.get("extra_models") or []
+        user_ids = {model.get("id") for model in user_models}
+        copied_models = []
+        for model in template.all_models():
+            if model.id in user_ids:
+                continue
+            copied = model.model_copy(deep=True)
+            copied.source = "user"
+            copied.availability_status = "unverified"
+            copied.availability_message = None
+            copied.availability_http_status = None
+            copied.availability_retryable = True
+            copied.availability_checked_at = None
+            copied.availability_verification = "unverified"
+            copied.remote_missing = False
+            copied_models.append(copied.model_dump())
+        provider_payload["extra_models"] = copied_models + list(user_models)
+        meta = dict(provider_payload.get("meta") or {})
+        meta["template_provider_id"] = template.id
+        provider_payload["meta"] = meta
+
+    async def add_custom_provider(
+        self,
+        provider_data: ProviderInfo,
+        template_provider_id: str | None = None,
+    ):
         # Add a new custom provider with the given data. This will update the
         # providers.json file and make the new provider available in the UI.
         try:
@@ -704,6 +781,11 @@ class ProviderManager(
         if provider_identity_key(requested_id) == PROVIDER_ID:
             raise ProviderError(message="Organization provider is reserved")
         provider_payload = provider_data.model_dump()
+        if template_provider_id:
+            self._apply_provider_template(
+                provider_payload,
+                template_provider_id,
+            )
         # ``max_input_length`` equal to the historical 128K default is only
         # distinguishable from an omitted value while the request model still
         # carries Pydantic's field-presence information. Preserve that intent

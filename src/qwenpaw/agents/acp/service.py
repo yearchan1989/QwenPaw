@@ -29,6 +29,7 @@ from .dispatch import (
     resolve_forwarded_mcp_servers,
 )
 from .node_runtime import build_acp_process_env
+from .qwen_code import QwenCodeModelError, dispatched_model_env_for_runner
 
 logger = logging.getLogger(__name__)
 
@@ -332,6 +333,7 @@ class ACPService:
             dispatched = dispatch_standards_prompt(
                 cwd or ".",
                 str(prompt_blocks[0].get("text", "")),
+                agent_id=self.agent_id,
             )
         except Exception:  # noqa: BLE001 - standards must not block work
             logger.warning(
@@ -356,6 +358,7 @@ class ACPService:
         try:
             return await resolve_forwarded_mcp_servers(
                 Path(self.workspace_dir),
+                agent_id=self.agent_id,
             )
         except Exception:  # noqa: BLE001 - forwarding must not block work
             logger.warning(
@@ -383,8 +386,18 @@ class ACPService:
         )
         exit_stack = AsyncExitStack()
         try:
+            try:
+                model_env = dispatched_model_env_for_runner(
+                    agent,
+                    agent_config,
+                )
+            except QwenCodeModelError as exc:
+                raise ACPConfigurationError(
+                    str(exc),
+                    agent=agent,
+                ) from exc
             process_env = build_acp_process_env(
-                {**os.environ, **agent_config.env},
+                {**os.environ, **agent_config.env, **model_env},
             )
             conn, process = await exit_stack.enter_async_context(
                 spawn_agent_process(

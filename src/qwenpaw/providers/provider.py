@@ -727,6 +727,37 @@ class Provider(ProviderInfo, ABC):  # pylint: disable=too-many-public-methods
             "auth_token",
         ):
             self.auth_mode = config["auth_mode"]
+        # Thinking capability is user-declarable on custom providers only:
+        # built-in declarations come from the maintained catalog and stay
+        # immutable. "none" clears the declaration.
+        if self.is_custom and "thinking_param_style" in config:
+            style = config["thinking_param_style"]
+            if style in ("effort", "budget"):
+                self.thinking_param_style = style
+            elif style in (None, "none", ""):
+                self.thinking_param_style = None
+        if (
+            self.is_custom
+            and isinstance(config.get("reasoning_effort_options"), list)
+            and config["reasoning_effort_options"]
+        ):
+            self.reasoning_effort_options = [
+                str(option)
+                for option in config["reasoning_effort_options"]
+                if option
+            ]
+        if (
+            self.is_custom
+            and isinstance(config.get("thinking_budget_range"), list)
+            and len(config["thinking_budget_range"]) == 2
+        ):
+            low, high = config["thinking_budget_range"]
+            if (
+                isinstance(low, int)
+                and isinstance(high, int)
+                and 0 <= low <= high
+            ):
+                self.thinking_budget_range = [low, high]
         if "extra_models" in config and config["extra_models"] is not None:
             # Always go through model_validate with dict data to
             # avoid class-identity issues from dual module loading.
@@ -911,16 +942,26 @@ class Provider(ProviderInfo, ABC):  # pylint: disable=too-many-public-methods
             if allowed and protocol not in allowed:
                 return ThinkingControl(kind=f"unsupported")
             return control.model_copy(deep=True)
-        style = info.thinking_param_style
-        if style == f"effort" and info.reasoning_effort_options:
-            options = info.reasoning_effort_options
+        # Provider-level declarations are the fallback for models that do
+        # not carry their own card metadata. This is what lets a custom
+        # provider copied from an official template (or one whose thinking
+        # style the user set explicitly) expose the effort/budget selector
+        # for relay-discovered models with no catalog entry.
+        style = info.thinking_param_style or self.thinking_param_style
+        options = (
+            info.reasoning_effort_options or self.reasoning_effort_options
+        )
+        if style == f"effort" and options:
             return ThinkingControl(
                 kind=f"effort",
                 efforts=[x for x in options if x != f"none"],
                 supports_off=f"none" in options,
             )
-        if style == f"budget" and info.thinking_budget_range:
-            low, high = info.thinking_budget_range
+        budget_range = (
+            info.thinking_budget_range or self.thinking_budget_range
+        )
+        if style == f"budget" and budget_range:
+            low, high = budget_range
             return ThinkingControl(
                 kind=f"budget",
                 budget_min=max(1, low),

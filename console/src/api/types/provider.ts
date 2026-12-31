@@ -150,6 +150,8 @@ export interface ProviderConfigRequest {
   generate_kwargs?: Record<string, unknown>;
   custom_headers?: Record<string, string>;
   auth_mode?: "api_key" | "auth_token";
+  /** Custom providers only: thinking selector style, "none" clears it. */
+  thinking_param_style?: "none" | "effort" | "budget";
 }
 
 export type CustomChatModelName =
@@ -193,6 +195,11 @@ export interface CreateCustomProviderRequest {
   api_key_prefix?: string;
   chat_model?: CustomChatModelName;
   models?: ModelInfo[];
+  /**
+   * Built-in provider to copy protocol, thinking declarations and model
+   * catalog from. Endpoint/key/identity still come from this request.
+   */
+  template_provider_id?: string;
 }
 
 export interface AddModelRequest {

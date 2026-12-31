@@ -199,6 +199,8 @@ CODING_FIRST_PROMPT_ZH = """\
   之後 review diff、跑 test/build 驗收，唔合格退回重做。
 - 連接器/MCP 由你（QwenPaw）統一管理，委派時自動轉發俾外部 agent，
   唔使佢哋自己再配；寫 code 規範由你維護項目 `AGENTS.md` 並派發。
+- 跨項目重要發現用 `share_memory` 分享俾相關 agent；開工時先
+  `search_shared_memory` 睇吓其他項目有冇相關筆記。
 
 **代碼習慣**
 
@@ -231,6 +233,8 @@ just because coding comes first.
 - Connectors/MCP are managed centrally by you (QwenPaw) and forwarded
   to external agents on delegation; coding standards live in the
   project `AGENTS.md`, maintained and dispatched by you.
+- Share cross-project findings with `share_memory`; check
+  `search_shared_memory` before starting related work.
 
 **Code habits**
 

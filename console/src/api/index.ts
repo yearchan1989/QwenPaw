@@ -19,6 +19,7 @@ import { agentsApi } from "./modules/agents";
 import { workspaceApi } from "./modules/workspace";
 import { localModelApi } from "./modules/localModel";
 import { mcpApi } from "./modules/mcp";
+import { globalResourcesApi } from "./modules/globalResources";
 import { tokenUsageApi } from "./modules/tokenUsage";
 import { agentStatsApi } from "./modules/agentStats";
 import { toolsApi } from "./modules/tools";
@@ -74,6 +75,7 @@ export const api = {
 
   // MCP Clients
   ...mcpApi,
+  ...globalResourcesApi,
 
   // Token Usage
   ...tokenUsageApi,

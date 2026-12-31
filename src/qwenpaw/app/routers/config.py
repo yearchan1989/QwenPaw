@@ -24,6 +24,12 @@ from ...agents.acp.node_runtime import (
     get_node_runtime_status,
     resolve_node_runtime,
 )
+from ...agents.acp.qwen_code import (
+    QwenCodeInstallResult,
+    QwenCodeStatus,
+    detect_qwen_code_status,
+    install_qwen_code,
+)
 from ...config import (
     ChannelConfig,
     ToolGuardConfig,
@@ -1026,6 +1032,29 @@ async def put_acp_node_runtime(
         get_node_runtime_status,
         config.acp.node_path,
     )
+
+
+@router.get(
+    "/acp/qwen-code/status",
+    response_model=QwenCodeStatus,
+    summary="Get Qwen Code install status",
+    description="Detect the Qwen Code CLI and Node.js on this machine",
+)
+async def get_qwen_code_status() -> QwenCodeStatus:
+    return await asyncio.to_thread(detect_qwen_code_status)
+
+
+@router.post(
+    "/acp/qwen-code/install",
+    response_model=QwenCodeInstallResult,
+    summary="Install Qwen Code",
+    description=(
+        "Install Qwen Code via the official npm package. The UI must "
+        "confirm with the user before calling this."
+    ),
+)
+async def post_qwen_code_install() -> QwenCodeInstallResult:
+    return await asyncio.to_thread(install_qwen_code)
 
 
 @router.get(

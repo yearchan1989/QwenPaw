@@ -8,6 +8,7 @@ export * from "./chat";
 export * from "./cronjob";
 export * from "./env";
 export * from "./mcp";
+export * from "./globalResources";
 export * from "./provider";
 export * from "./skill";
 export * from "./workspace";

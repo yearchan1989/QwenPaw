@@ -1,5 +1,23 @@
-import { useMemo, useState } from "react";
-import { Alert, Card, Empty, Input, Popconfirm, Switch, Tag } from "antd";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Alert,
+  Card,
+  Empty,
+  Input,
+  Popconfirm,
+  Radio,
+  Segmented,
+  Select,
+  Switch,
+  Tag,
+} from "antd";
+import api from "../../../api";
+import { useAgentStore } from "../../../stores/agentStore";
+import type {
+  GlobalConnector,
+  ShareScope,
+  SharedMemoryNote,
+} from "../../../api/types";
 import { Button } from "@agentscope-ai/design";
 import { Plug, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -101,6 +119,276 @@ function ManifestForm({
   );
 }
 
+function ShareScopePicker({
+  value,
+  onChange,
+}: {
+  value: ShareScope;
+  onChange: (value: ShareScope) => void;
+}) {
+  const { t } = useTranslation();
+  const agents = useAgentStore((state) => state.agents);
+  return (
+    <div className={styles.form}>
+      <Radio.Group
+        value={value.mode}
+        onChange={(e) =>
+          onChange({ mode: e.target.value, agents: value.agents })
+        }
+      >
+        <Radio value="all">{t("connectors.shareAll")}</Radio>
+        <Radio value="agents">{t("connectors.shareAgents")}</Radio>
+      </Radio.Group>
+      {value.mode === "agents" && (
+        <Select
+          mode="multiple"
+          value={value.agents}
+          placeholder={t("connectors.shareAgentsPlaceholder")}
+          options={agents.map((agent) => ({
+            value: agent.id,
+            label: agent.name || agent.id,
+          }))}
+          onChange={(agents) => onChange({ mode: "agents", agents })}
+        />
+      )}
+      <p className={styles.hint}>{t("connectors.shareHint")}</p>
+    </div>
+  );
+}
+
+function GlobalConnectorCard({
+  connector,
+  onChanged,
+}: {
+  connector: GlobalConnector;
+  onChanged: () => void;
+}) {
+  const { t } = useTranslation();
+  const { message } = useAppMessage();
+  const [share, setShare] = useState<ShareScope>(connector.share);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setShare(connector.share), [connector.share]);
+
+  const run = async (action: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await action();
+      onChanged();
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card
+      title={
+        <span className={styles.cardTitle}>
+          <Plug size={16} /> {connector.info.name}
+        </span>
+      }
+      extra={
+        <Tag color={connector.state === "inherited" ? "green" : "default"}>
+          {t(`connectors.globalState.${connector.state}`)}
+        </Tag>
+      }
+    >
+      <p className={styles.hint}>
+        {connector.info.transport === "stdio"
+          ? connector.info.command
+          : connector.info.url}
+      </p>
+      <ShareScopePicker value={share} onChange={setShare} />
+      <div className={styles.row}>
+        <Button
+          loading={busy}
+          onClick={() =>
+            void run(() =>
+              api.updateGlobalConnectorShare(connector.info.key, share),
+            )
+          }
+        >
+          {t("connectors.saveShare")}
+        </Button>
+        {(connector.state === "inherited" ||
+          connector.state === "opted_out") && (
+          <span>
+            {t("connectors.inheritToggle")}{" "}
+            <Switch
+              checked={connector.state === "inherited"}
+              loading={busy}
+              onChange={(checked) =>
+                void run(() =>
+                  api.setGlobalConnectorOptOut(connector.info.key, !checked),
+                )
+              }
+            />
+          </span>
+        )}
+        <Popconfirm
+          title={t("connectors.removeGlobalConfirm", {
+            name: connector.info.name,
+          })}
+          onConfirm={() =>
+            void run(() => api.deleteGlobalConnector(connector.info.key))
+          }
+        >
+          <Button icon={<Trash2 size={14} />}>{t("connectors.remove")}</Button>
+        </Popconfirm>
+      </div>
+    </Card>
+  );
+}
+
+function GlobalStandardsSection() {
+  const { t } = useTranslation();
+  const { message } = useAppMessage();
+  const [content, setContent] = useState("");
+  const [share, setShare] = useState<ShareScope>({ mode: "all", agents: [] });
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    api
+      .getGlobalStandards()
+      .then((data) => {
+        setContent(data.content || "");
+        setShare(data.share);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await api.updateGlobalStandards({ content, share });
+      message.success(t("connectors.standardsSaved"));
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section>
+      <h2>{t("connectors.globalStandards")}</h2>
+      <p className={styles.hint}>{t("connectors.globalStandardsHint")}</p>
+      <Input.TextArea
+        rows={10}
+        value={content}
+        placeholder={t("connectors.globalStandardsPlaceholder")}
+        onChange={(e) => setContent(e.target.value)}
+        className={styles.snippet}
+      />
+      <ShareScopePicker value={share} onChange={setShare} />
+      <div className={styles.actions}>
+        <Button type="primary" loading={saving} onClick={() => void save()}>
+          {t("common.save")}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function SharedMemorySection() {
+  const { t } = useTranslation();
+  const { message } = useAppMessage();
+  const [notes, setNotes] = useState<SharedMemoryNote[]>([]);
+  const [draft, setDraft] = useState("");
+  const [share, setShare] = useState<ShareScope>({ mode: "all", agents: [] });
+  const [busy, setBusy] = useState(false);
+
+  const refresh = useCallback(async () => {
+    try {
+      const data = await api.listSharedMemory();
+      setNotes(data.notes || []);
+    } catch {
+      // Shared memory unavailable; rest of page still works.
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const run = async (action: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await action();
+      await refresh();
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section>
+      <h2>{t("connectors.sharedMemory")}</h2>
+      <p className={styles.hint}>{t("connectors.sharedMemoryHint")}</p>
+      <Input.TextArea
+        rows={3}
+        value={draft}
+        placeholder={t("connectors.sharedMemoryPlaceholder")}
+        onChange={(e) => setDraft(e.target.value)}
+        className={styles.snippet}
+      />
+      <ShareScopePicker value={share} onChange={setShare} />
+      <div className={styles.actions}>
+        <Button
+          type="primary"
+          loading={busy}
+          disabled={!draft.trim()}
+          onClick={() =>
+            void run(async () => {
+              await api.createSharedMemory(draft.trim(), share);
+              setDraft("");
+            })
+          }
+        >
+          {t("connectors.sharedMemoryAdd")}
+        </Button>
+      </div>
+      {notes.length === 0 ? (
+        <Empty description={t("connectors.sharedMemoryEmpty")} />
+      ) : (
+        <div className={styles.grid}>
+          {notes.map((note) => (
+            <Card
+              key={note.id}
+              title={note.source_agent}
+              extra={
+                <Tag>
+                  {note.share.mode === "all"
+                    ? t("connectors.shareAll")
+                    : note.share.agents.join(", ")}
+                </Tag>
+              }
+            >
+              <p className={styles.description}>{note.content}</p>
+              <p className={styles.hint}>{note.created_at}</p>
+              <div className={styles.row}>
+                <Popconfirm
+                  title={t("connectors.sharedMemoryDeleteConfirm")}
+                  onConfirm={() =>
+                    void run(() => api.deleteSharedMemory(note.id))
+                  }
+                >
+                  <Button icon={<Trash2 size={14} />}>
+                    {t("connectors.remove")}
+                  </Button>
+                </Popconfirm>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function ConnectorsPage() {
   const { t } = useTranslation();
   const { message } = useAppMessage();
@@ -120,6 +408,27 @@ export default function ConnectorsPage() {
   const [snippetManifest, setSnippetManifest] =
     useState<ConnectorManifest | null>(null);
   const [snippetError, setSnippetError] = useState<string | null>(null);
+  const [scope, setScope] = useState<"agent" | "global">("agent");
+  const [share, setShare] = useState<ShareScope>({
+    mode: "all",
+    agents: [],
+  });
+  const [globalConnectors, setGlobalConnectors] = useState<GlobalConnector[]>(
+    [],
+  );
+
+  const refreshGlobal = useCallback(async () => {
+    try {
+      const data = await api.listGlobalConnectors();
+      setGlobalConnectors(data.connectors || []);
+    } catch {
+      // Global layer unavailable; agent-scope connectors still work.
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshGlobal();
+  }, [refreshGlobal]);
 
   const connected = useMemo(
     () => clients.filter((client) => isConnectorClientKey(client.key)),
@@ -144,9 +453,23 @@ export default function ConnectorsPage() {
     const key = connectorClientKey(manifest.id);
     setBusyId(manifest.id);
     try {
+      if (scope === "global") {
+        const exists = globalConnectors.some((item) => item.info.key === key);
+        if (exists) {
+          await api.updateGlobalConnector(key, data, share);
+        } else {
+          await api.createGlobalConnector(key, data, share);
+        }
+        await refreshGlobal();
+        await refreshClients();
+        return true;
+      }
       return connectedKeys.has(key)
         ? await updateClient(key, data)
         : await createClient(key, data);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : String(err));
+      return false;
     } finally {
       setBusyId(null);
     }
@@ -182,6 +505,25 @@ export default function ConnectorsPage() {
       <PageHeader current={t("connectors.title")} />
       <div className={styles.body}>
         <p className={styles.subtitle}>{t("connectors.subtitle")}</p>
+        <section>
+          <h2>{t("connectors.scopeTitle")}</h2>
+          <Segmented
+            value={scope}
+            onChange={(value) => setScope(value as "agent" | "global")}
+            options={[
+              { label: t("connectors.scopeAgent"), value: "agent" },
+              { label: t("connectors.scopeGlobal"), value: "global" },
+            ]}
+          />
+          <p className={styles.hint}>
+            {scope === "global"
+              ? t("connectors.scopeGlobalHint")
+              : t("connectors.scopeAgentHint")}
+          </p>
+          {scope === "global" && (
+            <ShareScopePicker value={share} onChange={setShare} />
+          )}
+        </section>
         {error && (
           <Alert
             type="error"
@@ -305,6 +647,31 @@ export default function ConnectorsPage() {
             </div>
           )}
         </section>
+
+        <section>
+          <h2>{t("connectors.globalList")}</h2>
+          <p className={styles.hint}>{t("connectors.globalListHint")}</p>
+          {globalConnectors.length === 0 ? (
+            <Empty description={t("connectors.globalEmpty")} />
+          ) : (
+            <div className={styles.grid}>
+              {globalConnectors.map((connector) => (
+                <GlobalConnectorCard
+                  key={connector.info.key}
+                  connector={connector}
+                  onChanged={() => {
+                    void refreshGlobal();
+                    void refreshClients();
+                  }}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+
+        <GlobalStandardsSection />
+
+        <SharedMemorySection />
       </div>
     </div>
   );

@@ -61,6 +61,10 @@ from .agent_management import (  # noqa: E402
     spawn_subagent,
 )  # noqa: E402
 from .delegate_external_agent import delegate_external_agent  # noqa: E402
+from .shared_memory import (  # noqa: E402
+    search_shared_memory,
+    share_memory,
+)
 from .migration_compatibility import (  # noqa: E402
     migration_compat_finalize,
     migration_compat_inspect,

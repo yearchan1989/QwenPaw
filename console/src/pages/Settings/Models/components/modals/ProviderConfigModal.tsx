@@ -285,6 +285,7 @@ interface ProviderConfigModalProps {
     generate_kwargs: Record<string, unknown>;
     custom_headers?: Record<string, string>;
     auth_mode?: "api_key" | "auth_token";
+    thinking_param_style?: "budget" | "effort" | null;
     meta?: Record<string, unknown>;
   };
   activeModels: ActiveModelsInfo | null;
@@ -483,6 +484,7 @@ export function ProviderConfigModal({
         name: provider.name,
         base_url: provider.base_url || undefined,
         chat_model: defaultChatModel,
+        thinking_param_style: provider.thinking_param_style ?? "none",
         generate_kwargs_text:
           provider.generate_kwargs &&
           Object.keys(provider.generate_kwargs).length > 0
@@ -551,6 +553,9 @@ export function ProviderConfigModal({
         name: provider.is_custom ? values.name?.trim() : undefined,
         base_url: values.base_url,
         chat_model: values.chat_model,
+        thinking_param_style: provider.is_custom
+          ? values.thinking_param_style
+          : undefined,
         generate_kwargs: provider.chat_model ? generateConfig ?? {} : undefined,
         custom_headers: headersObj,
         auth_mode: isAnthropicProvider ? authMode : undefined,
@@ -695,6 +700,7 @@ export function ProviderConfigModal({
           name: provider.name,
           base_url: provider.base_url || undefined,
           chat_model: defaultChatModel,
+          thinking_param_style: provider.thinking_param_style ?? "none",
           generate_kwargs_text:
             provider.generate_kwargs &&
             Object.keys(provider.generate_kwargs).length > 0
@@ -752,6 +758,31 @@ export function ProviderConfigModal({
                 {
                   value: "AnthropicChatModel",
                   label: t("models.protocolAnthropic"),
+                },
+              ]}
+            />
+          </Form.Item>
+        )}
+
+        {provider.is_custom && (
+          <Form.Item
+            name="thinking_param_style"
+            label={t("models.thinkingParamStyleLabel")}
+            extra={t("models.thinkingParamStyleHint")}
+          >
+            <Select
+              options={[
+                {
+                  value: "none",
+                  label: t("models.thinkingParamStyleNone"),
+                },
+                {
+                  value: "effort",
+                  label: t("models.thinkingParamStyleEffort"),
+                },
+                {
+                  value: "budget",
+                  label: t("models.thinkingParamStyleBudget"),
                 },
               ]}
             />

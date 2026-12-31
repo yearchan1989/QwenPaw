@@ -198,6 +198,16 @@ class ProviderConfigRequest(BaseModel):
             "Only applies to Anthropic-compatible providers."
         ),
     )
+    thinking_param_style: Optional[
+        Literal["none", "effort", "budget"]
+    ] = Field(
+        default=None,
+        description=(
+            "Thinking-parameter UI for custom providers: 'effort' shows "
+            "the reasoning-effort selector, 'budget' the budget slider, "
+            "'none' clears the declaration. Ignored for built-ins."
+        ),
+    )
     auto_discover: bool = Field(
         default=True,
         description="Discover models after saving a supported provider",
@@ -244,6 +254,15 @@ class CreateCustomProviderRequest(BaseModel):
     api_key_prefix: str = Field(default="")
     chat_model: CustomChatModelName = Field(default="OpenAIChatModel")
     models: List[ModelInfo] = Field(default_factory=list)
+    template_provider_id: Optional[str] = Field(
+        default=None,
+        description=(
+            "Built-in provider to copy protocol, thinking declarations "
+            "and model catalog from. Endpoint, key and identity still "
+            "come from this request; template credentials are never "
+            "copied."
+        ),
+    )
     auto_discover: bool = True
 
     @field_validator("id")
@@ -457,6 +476,7 @@ async def preview_model_info(
         "freeze_url",
         "require_api_key",
         "is_custom",
+        "thinking_param_style",
     },
 )
 async def get_provider_config(
@@ -509,6 +529,14 @@ async def configure_provider(
     name = body.name.strip() if body.name else None
     if name and provider is not None and provider.is_custom:
         config["name"] = name
+    # Thinking declarations are user-editable on custom providers only;
+    # built-in catalog declarations stay immutable.
+    if (
+        body.thinking_param_style is not None
+        and provider is not None
+        and provider.is_custom
+    ):
+        config["thinking_param_style"] = body.thinking_param_style
     if provider is None:
         saved = await manager.update_saved_plugin_provider_async(
             provider_id,
@@ -565,6 +593,7 @@ async def create_custom_provider_endpoint(
                 chat_model=body.chat_model,
                 extra_models=body.models,
             ),
+            template_provider_id=body.template_provider_id,
         )
     except (ValueError, AppBaseException) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

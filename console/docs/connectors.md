@@ -122,3 +122,64 @@ Qwen Code／OpenCode 時自動派發，外部 agent 唔使自己再配 MCP。
 commit 上 repo 嘅。每 runner 可喺 ACP 設定頁關閉「派發寫 code 規範」。
 
 實作：`src/qwenpaw/agents/acp/dispatch.py`。
+
+## 由官方範本建立第三方供應商
+
+第三方轉發跑同官方一樣嘅模型、API 完全相容，只係 endpoint 唔同。
+新增自訂供應商時，喺「官方範本」揀返對應嘅官方供應商（例如
+OpenAI／OpenAI (Response API)／Anthropic），QwenPaw 會複製佢嘅
+協議、智能程度（thinking）設定同模型目錄（連每個模型嘅
+thinking control），你只需要將 API 地址改成第三方地址、填第三方
+Key。官方供應商嘅 Key 永遠唔會被複製。咁模型設定入面就會出現
+智能程度（reasoning_effort）選擇器，揀嘅等級會照樣送去第三方
+endpoint。
+
+已經建立咗嘅自訂供應商，可以喺佢嘅設定入面將「智能程度控制」
+改為「等級（reasoning_effort）」或「預算」，效果一樣；官方供應商
+嘅宣告由目錄維護，唔可以改。
+
+## QwenPaw 託管 Qwen Code（模型派發＋安裝管理）
+
+QwenPaw 可以託管 Qwen Code：模型喺 QwenPaw 度配置一次，Qwen Code 唔使再自己 `/auth` 或揀模型。例如 QwenPaw 自己用一個模型 plan／派工，Qwen Code 用另一個模型執行。
+
+### 揀派發模型
+
+1. 設定 → ACP → 開 `qwen_code` runner。
+2. 「使用 QwenPaw 模型」下拉揀供應商／模型（只列 OpenAI 相容協議供應商，包括用官方範本建嘅第三方中轉；Anthropic／Gemini 協議供應商唔支援派發，要用 Qwen Code 自己嘅配置）。
+3. 之後 ACP 委派啟動 Qwen Code 時，QwenPaw 會經進程環境變數注入 `OPENAI_API_KEY`／`OPENAI_BASE_URL`／`OPENAI_MODEL`（Responses 協議加 `OPENAI_WIRE_API=responses`），即刻可用。
+4. API key 只經環境變數傳俾 Qwen Code 進程，唔會寫入 Qwen Code 設定檔、唔入 log、唔回顯 UI。清空下拉即回復用 Qwen Code 自己嘅登入／設定，行為同以前一樣。
+5. 如果揀咗嘅供應商之後被刪走或者無 key，委派會直接報錯講明原因，唔會靜靜雞用返 Qwen Code 自己嘅登入。
+
+### 安裝管理
+
+- 同一個 drawer 會顯示 Qwen Code 安裝狀態（偵測 `qwen --version`，Windows `.cmd` shim 會自動用 `cmd /c`）。
+- 未安裝時有「安裝 Qwen Code」按鈕，撳咗會先彈確認，確認後經後端執行官方 npm 安裝：`npm install -g @qwen-code/qwen-code@latest`（需要 Node.js 22+）。揀 npm 而唔係官方 standalone PowerShell 腳本，係因為唔想下載即執行遠端腳本；npm 會驗證套件完整性。
+- 安裝失敗會顯示原因同手動命令。Windows 裝完如果 `qwen` 未搵到，通常係 PATH 未刷新，重新啟動 QwenPaw 即可。
+- 注意：呢個係「安裝管理」，唔係將 Qwen Code 二進制打包入 QwenPaw 安裝包。源碼安裝嘅 QwenPaw 本身無安裝包可以塞二進制；用上面嘅一鍵 npm 安裝，效果一樣係喺 QwenPaw 入面完成，唔使自己開 terminal。
+
+## 全域連接器／全域規範（分享範圍）
+
+一項目一 agent 時，共用資源唔使逐個項目配：連接器同寫 code 規範都可以放全域層，再揀分享俾邊啲 agent。
+
+### 全域連接器
+
+1. 連接器頁頂「建立範圍」揀「全域共用」。
+2. 揀分享範圍：「全部 agent」（預設，包括之後新建嘅 agent）或「指定 agent」勾選名單（例如 10 個項目只分享俾其中 8 個；新 agent 唔會自動加入名單，要返嚟勾）。
+3. 之後照常用預置目錄或貼上片段連接，填 token。定義一次，分享名單入面嘅 agent 自動繼承可用，ACP 委派轉發都包含繼承嘅全域連接器。
+4. 「全域連接器」清單可以改分享範圍、刪除（所有 agent 一齊失去），同埋逐個項目開關「本項目繼承」（opt-out）。
+5. 優先級：本項目有同名連接器 > 本項目停用繼承 > 分享名單 > 全域定義。唔喺分享名單嘅 agent 完全唔繼承，清單會標示「未分享俾本項目」。
+6. 全域 token 同本項目 token 一樣儲存同保護，唔回顯；委派轉發時會傳俾外部 agent（同之前一樣，可用 ACP 嘅「轉發連接器/MCP」開關停用）。
+
+### 全域寫 code 規範
+
+1. 連接器頁「全域寫 code 規範」編輯區寫一次，揀分享範圍，儲存。
+2. 派發俾外部 code agent 時合併：全域規範在前、項目 `AGENTS.md` 在後，衝突以項目為準。唔喺分享名單嘅 agent 只用項目規範；全域留空即同以前一樣。
+3. 長度上限：全域 16KB、項目 32KB，超出會截斷並註明。
+
+## 共用記憶區
+
+- Agent 用 `share_memory(content, agents=[...])` 工具將跨項目發現寫入共用區；唔填 agents 即分享俾全部 agent，填名單即只分享俾嗰啲。來源 agent 由系統記錄，唔可以冒充。
+- Agent 用 `search_shared_memory` 讀取分享俾自己嘅筆記；開工前留意共用記憶已經寫入 coding-first 提示詞。
+- 項目私有記憶唔會自動公開——必須 agent 明確用工具寫入，或者用戶喺連接器頁「共用記憶區」新增。
+- 用戶 UI 可以睇晒筆記、來源、分享範圍，刪除任何筆記；agent 只能刪自己嘅。重複寫入同一內容會自動去重；唔做背景自動合併改寫，避免改錯意思。
+- 筆記唔好寫 secret／token／密碼。

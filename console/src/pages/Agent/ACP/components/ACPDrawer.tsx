@@ -1,4 +1,8 @@
+import { useEffect, useState } from "react";
 import { useAutoSave } from "@/hooks/useAutoSave";
+import api from "../../../../api";
+import { useAppMessage } from "../../../../hooks/useAppMessage";
+import type { ProviderInfo, QwenCodeStatus } from "../../../../api/types";
 import { SettingsDrawer as Drawer } from "@/components/interaction/SettingsDrawer";
 import {
   Collapse,
@@ -69,6 +73,127 @@ function findInvalidEnvLine(value: unknown): string | null {
     }
   }
   return null;
+}
+
+const OPENAI_PROTOCOLS = new Set(["OpenAIChatModel", "OpenAIResponseModel"]);
+
+export function qwenCodeModelOptions(providers: ProviderInfo[]) {
+  return providers
+    .filter((provider) => OPENAI_PROTOCOLS.has(provider.chat_model))
+    .map((provider) => ({
+      label: provider.name || provider.id,
+      options: [...(provider.models || []), ...(provider.extra_models || [])]
+        .filter(
+          (model, index, all) =>
+            all.findIndex((item) => item.id === model.id) === index,
+        )
+        .map((model) => ({
+          value: `${provider.id}::${model.id}`,
+          label: model.name || model.id,
+        })),
+    }))
+    .filter((group) => group.options.length > 0);
+}
+
+function QwenCodeHostingSection({ open }: { open: boolean }) {
+  const { t } = useTranslation();
+  const { message, modal } = useAppMessage();
+  const [providers, setProviders] = useState<ProviderInfo[]>([]);
+  const [status, setStatus] = useState<QwenCodeStatus | null>(null);
+  const [installing, setInstalling] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    api
+      .listProviders()
+      .then((data) => {
+        if (!cancelled) setProviders(data || []);
+      })
+      .catch(() => undefined);
+    api
+      .getQwenCodeStatus()
+      .then((data) => {
+        if (!cancelled) setStatus(data);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
+  const handleInstall = () => {
+    modal.confirm({
+      title: t("acp.qwenCodeInstallTitle"),
+      content: t("acp.qwenCodeInstallConfirm", {
+        command:
+          status?.manual_install_command ||
+          "npm install -g @qwen-code/qwen-code@latest",
+      }),
+      okText: t("acp.qwenCodeInstall"),
+      cancelText: t("common.cancel"),
+      onOk: async () => {
+        setInstalling(true);
+        try {
+          const result = await api.installQwenCode();
+          if (result.status) setStatus(result.status);
+          if (result.success) {
+            message.success(result.message);
+          } else {
+            message.error(result.message);
+          }
+        } catch (error) {
+          message.error(
+            error instanceof Error
+              ? error.message
+              : t("acp.qwenCodeInstallFailed"),
+          );
+        } finally {
+          setInstalling(false);
+        }
+      },
+    });
+  };
+
+  return (
+    <>
+      <Form.Item
+        name="qwenCodeModel"
+        label={t("acp.qwenCodeModel")}
+        tooltip={t("acp.qwenCodeModelHelp")}
+      >
+        <Select
+          allowClear
+          showSearch
+          placeholder={t("acp.qwenCodeModelNone")}
+          options={qwenCodeModelOptions(providers)}
+        />
+      </Form.Item>
+      <p className={styles.trustHint}>{t("acp.qwenCodeModelHelp")}</p>
+      <div className={styles.switchRow}>
+        <span>
+          {status
+            ? status.installed
+              ? t("acp.qwenCodeInstalled", { version: status.version })
+              : t("acp.qwenCodeNotInstalled")
+            : t("acp.qwenCodeChecking")}
+        </span>
+        {status && !status.installed ? (
+          <Button size="small" loading={installing} onClick={handleInstall}>
+            {t("acp.qwenCodeInstall")}
+          </Button>
+        ) : null}
+      </div>
+      {status && !status.installed ? (
+        <p className={styles.trustHint}>
+          {t("acp.qwenCodeInstallHint", {
+            command: status.manual_install_command,
+            node: status.node_version || "-",
+          })}
+        </p>
+      ) : null}
+    </>
+  );
 }
 
 export function ACPDrawer({
@@ -222,6 +347,10 @@ export function ACPDrawer({
           </Form.Item>
         </div>
         <p className={styles.trustHint}>{t("acp.dispatchStandardsHelp")}</p>
+
+        {activeKey === "qwen_code" && !isCreateMode ? (
+          <QwenCodeHostingSection open={open} />
+        ) : null}
 
         <Collapse
           ghost

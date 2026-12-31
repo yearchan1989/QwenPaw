@@ -619,6 +619,17 @@ function ModelsPage() {
               open={addProviderOpen}
               onClose={() => setAddProviderOpen(false)}
               onSaved={fetchAll}
+              templateProviders={providers.filter(
+                (provider) =>
+                  !provider.is_custom &&
+                  !provider.is_local &&
+                  [
+                    "OpenAIChatModel",
+                    "OpenAIResponseModel",
+                    "AnthropicChatModel",
+                  ].includes(provider.chat_model) &&
+                  provider.models.length + provider.extra_models.length > 0,
+              )}
             />
 
             {/* Shared Modal instances — one each for the entire page */}

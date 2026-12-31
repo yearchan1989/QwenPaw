@@ -5,6 +5,7 @@ from fastapi import APIRouter
 
 from .agents import router as agents_router
 from .config import router as config_router
+from .global_resources import router as global_resources_router
 from .chatgpt import router as chatgpt_router
 from .providers import router as providers_router
 from .market import router as market_router
@@ -51,6 +52,7 @@ router.include_router(chatgpt_router)
 
 router.include_router(agents_router)
 router.include_router(config_router)
+router.include_router(global_resources_router)
 router.include_router(console_router)
 router.include_router(fork_router)
 router.include_router(cron_router)

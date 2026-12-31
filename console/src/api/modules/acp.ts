@@ -4,6 +4,8 @@ import type {
   ACPConfig,
   ACPNodeRuntimeStatus,
   ACPNodeRuntimeUpdate,
+  QwenCodeInstallResult,
+  QwenCodeStatus,
 } from "../types";
 
 function agentHeaders(agentId?: string) {
@@ -38,6 +40,14 @@ export const acpApi = {
       method: "PUT",
       body: JSON.stringify(body),
       headers: agentHeaders(agentId),
+    }),
+
+  getQwenCodeStatus: () =>
+    request<QwenCodeStatus>("/config/acp/qwen-code/status"),
+
+  installQwenCode: () =>
+    request<QwenCodeInstallResult>("/config/acp/qwen-code/install", {
+      method: "POST",
     }),
 
   updateACPAgentConfig: (

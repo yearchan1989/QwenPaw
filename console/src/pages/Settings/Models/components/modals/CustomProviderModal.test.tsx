@@ -57,10 +57,18 @@ vi.mock("@agentscope-ai/design", async (importOriginal) => {
 
 import { CustomProviderModal } from "./CustomProviderModal";
 
-function renderModal(onSaved = vi.fn().mockResolvedValue(undefined)) {
+function renderModal(
+  onSaved = vi.fn().mockResolvedValue(undefined),
+  templateProviders: never[] = [],
+) {
   const onClose = vi.fn();
   renderWithProviders(
-    <CustomProviderModal open onClose={onClose} onSaved={onSaved} />,
+    <CustomProviderModal
+      open
+      onClose={onClose}
+      onSaved={onSaved}
+      templateProviders={templateProviders}
+    />,
   );
   return { onClose, onSaved };
 }
@@ -108,5 +116,56 @@ describe("CustomProviderModal", () => {
     );
     expect(onSaved).toHaveBeenCalledOnce();
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("copies an official template and keeps the relay endpoint", async () => {
+    const user = userEvent.setup();
+    const template = {
+      id: "openai",
+      name: "OpenAI",
+      base_url: "https://api.openai.com/v1",
+      chat_model: "OpenAIResponseModel",
+      models: [{ id: "gpt-test" }],
+      extra_models: [],
+    };
+    renderModal(vi.fn().mockResolvedValue(undefined), [template] as never[]);
+
+    await user.click(
+      screen.getByRole("combobox", { name: "models.templateProviderLabel" }),
+    );
+    await user.click(await screen.findByText("OpenAI (openai)"));
+
+    // Official endpoint is pre-filled for the user to overwrite.
+    const urlInput = screen.getByPlaceholderText(
+      "models.defaultBaseUrlPlaceholder",
+    ) as HTMLInputElement;
+    expect(urlInput.value).toBe("https://api.openai.com/v1");
+    await user.clear(urlInput);
+    await user.type(urlInput, "https://relay.example/v1");
+
+    await user.type(
+      screen.getByPlaceholderText("models.providerIdPlaceholder"),
+      "relay-openai",
+    );
+    await user.type(
+      screen.getByPlaceholderText("models.providerNamePlaceholder"),
+      "Relay OpenAI",
+    );
+    await user.type(
+      screen.getByPlaceholderText("models.enterApiKeyOptional"),
+      "sk-relay",
+    );
+    await user.click(screen.getByText("models.save"));
+
+    await waitFor(() =>
+      expect(apiMocks.createCustomProvider).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: "relay-openai",
+          default_base_url: "https://relay.example/v1",
+          chat_model: "OpenAIResponseModel",
+          template_provider_id: "openai",
+        }),
+      ),
+    );
   });
 });
