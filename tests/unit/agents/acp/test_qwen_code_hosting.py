@@ -119,6 +119,11 @@ def test_version_parsing_and_windows_wrap(monkeypatch) -> None:
     ]
 
 
+@pytest.fixture(autouse=True)
+def _no_bundled_runtime(monkeypatch):
+    monkeypatch.delenv("QWENPAW_DESKTOP_NODE_RUNTIME", raising=False)
+
+
 def test_detect_status_not_installed(monkeypatch) -> None:
     monkeypatch.setattr(
         qwen_code.shutil,
@@ -154,3 +159,83 @@ def test_detect_status_installed(monkeypatch) -> None:
     status = qwen_code.detect_qwen_code_status()
     assert status.installed is True
     assert status.version == "0.30.6"
+
+
+def test_detect_status_bundled_windows(monkeypatch, tmp_path) -> None:
+    # Desktop package layout: qwen.cmd next to node.exe in node-runtime.
+    (tmp_path / "node.exe").write_text("")
+    (tmp_path / "npm.cmd").write_text("")
+    (tmp_path / "qwen.cmd").write_text("")
+    monkeypatch.setenv("QWENPAW_DESKTOP_NODE_RUNTIME", str(tmp_path))
+    monkeypatch.setattr(qwen_code.sys, "platform", "win32")
+    # Nothing on PATH: detection must come from the bundled runtime.
+    monkeypatch.setattr(qwen_code.shutil, "which", lambda name: None)
+    seen = []
+
+    def fake_run(argv, timeout):
+        seen.append(argv[0])
+        if argv[0].endswith("node.exe"):
+            return 0, "v22.23.4"
+        return 0, "0.30.6"
+
+    monkeypatch.setattr(qwen_code, "_run_capture", fake_run)
+    status = qwen_code.detect_qwen_code_status()
+    assert status.installed is True
+    assert status.bundled is True
+    assert status.version == "0.30.6"
+    assert status.node_ok is True
+    assert status.command_path.endswith("qwen.cmd")
+    assert "bundled" in status.message
+    assert seen[0].endswith("node.exe")
+
+
+def test_detect_status_bundled_posix_bin(monkeypatch, tmp_path) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "node").write_text("")
+    (bin_dir / "qwen").write_text("")
+    monkeypatch.setenv("QWENPAW_DESKTOP_NODE_RUNTIME", str(tmp_path))
+    monkeypatch.setattr(qwen_code.sys, "platform", "linux")
+    monkeypatch.setattr(qwen_code.shutil, "which", lambda name: None)
+
+    def fake_run(argv, timeout):
+        if argv[0].endswith("/node"):
+            return 0, "v22.23.4"
+        return 0, "0.30.6"
+
+    monkeypatch.setattr(qwen_code, "_run_capture", fake_run)
+    status = qwen_code.detect_qwen_code_status()
+    assert status.installed is True
+    assert status.bundled is True
+    assert status.command_path.endswith("bin/qwen")
+
+
+def test_install_repairs_into_bundled_runtime(monkeypatch, tmp_path) -> None:
+    # Bundled node/npm present but qwen missing (damaged bundle): the
+    # install must use bundled npm with --prefix pointing at the
+    # runtime root, not a system npm global install.
+    (tmp_path / "node.exe").write_text("")
+    (tmp_path / "npm.cmd").write_text("")
+    monkeypatch.setenv("QWENPAW_DESKTOP_NODE_RUNTIME", str(tmp_path))
+    monkeypatch.setattr(qwen_code.sys, "platform", "win32")
+    monkeypatch.setattr(qwen_code.shutil, "which", lambda name: None)
+    install_argv = []
+
+    def fake_run(argv, timeout):
+        if argv[0].endswith("node.exe"):
+            return 0, "v22.23.4"
+        if "install" in argv:
+            install_argv.extend(argv)
+            (tmp_path / "qwen.cmd").write_text("")
+            return 0, "added 1 package"
+        return 0, "0.30.6"
+
+    monkeypatch.setattr(qwen_code, "_run_capture", fake_run)
+    result = qwen_code.install_qwen_code()
+    assert result.success is True
+    assert result.status is not None
+    assert result.status.installed is True
+    assert result.status.bundled is True
+    assert install_argv[0].endswith("npm.cmd")
+    assert "--prefix" in install_argv
+    assert install_argv[install_argv.index("--prefix") + 1] == str(tmp_path)

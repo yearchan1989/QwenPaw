@@ -304,9 +304,59 @@ $RUNTIME_RELEASE = (Get-Content (Join-Path $PYTHON_RUNTIME_DIR ".python-runtime-
 Assert-LastExit "Readable channel runtime staging failed"
 
 Write-Host "== Staging bundled Node runtime ==" -ForegroundColor Yellow
+$NODE_RUNTIME_DIR = Join-Path $BINARIES_DIR "node-runtime"
 & $PYTHON_BIN (Join-Path $REPO_ROOT "scripts\pack-tauri\stage_node_runtime.py") `
-    --dest (Join-Path $BINARIES_DIR "node-runtime")
+    --dest $NODE_RUNTIME_DIR
 Assert-LastExit "Failed to stage bundled Node runtime"
+
+# Bundle Qwen Code into the Node runtime prefix so qwen.cmd sits next to
+# node.exe: the ACP process PATH prepend (build_acp_process_env) then
+# resolves the qwen_code runner's `qwen --acp` with no user install or
+# /auth step. Installing into the prefix adds qwen.cmd plus
+# node_modules\@qwen-code alongside the bundled npm/corepack; verified
+# below that npm still runs afterwards. Any failure aborts the build
+# rather than shipping a package without Qwen Code.
+Write-Host "== Bundling Qwen Code into Node runtime ==" -ForegroundColor Yellow
+$BUNDLED_NODE_EXE = Join-Path $NODE_RUNTIME_DIR "node.exe"
+$BUNDLED_NPM_CMD = Join-Path $NODE_RUNTIME_DIR "npm.cmd"
+$BUNDLED_QWEN_CMD = Join-Path $NODE_RUNTIME_DIR "qwen.cmd"
+foreach ($tool in @($BUNDLED_NODE_EXE, $BUNDLED_NPM_CMD)) {
+    if (-not (Test-Path $tool -PathType Leaf)) {
+        throw "Bundled Node tool missing before Qwen Code install: $tool"
+    }
+}
+$previousNpmCache = $env:npm_config_cache
+$env:npm_config_cache = Join-Path $DIST "npm-cache"
+try {
+    & $BUNDLED_NPM_CMD install -g --prefix $NODE_RUNTIME_DIR `
+        --no-audit --no-fund "@qwen-code/qwen-code@latest"
+    Assert-LastExit "Failed to bundle Qwen Code into node-runtime"
+} finally {
+    $env:npm_config_cache = $previousNpmCache
+}
+if (-not (Test-Path $BUNDLED_QWEN_CMD -PathType Leaf)) {
+    throw "Bundled Qwen Code shim not found at $BUNDLED_QWEN_CMD"
+}
+foreach ($tool in @($BUNDLED_NODE_EXE, $BUNDLED_NPM_CMD,
+                    (Join-Path $NODE_RUNTIME_DIR "corepack.cmd"))) {
+    if (-not (Test-Path $tool -PathType Leaf)) {
+        throw "Bundled Node tool missing after Qwen Code install: $tool"
+    }
+}
+$bundledNpmVersion = & $BUNDLED_NPM_CMD --version
+Assert-LastExit "Bundled npm no longer runs after Qwen Code install"
+$qwenVersionOutput = & $BUNDLED_QWEN_CMD --version
+Assert-LastExit "Bundled qwen --version failed"
+$qwenVersionText = ($qwenVersionOutput | Out-String).Trim()
+if ($qwenVersionText -notmatch '(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)') {
+    throw "Could not parse bundled Qwen Code version from: $qwenVersionText"
+}
+$QWEN_CODE_VERSION = $Matches[1]
+Set-Content -Encoding ascii `
+    -Path (Join-Path $NODE_RUNTIME_DIR ".qwen-code-version") `
+    -Value $QWEN_CODE_VERSION
+Write-Host "Bundled Qwen Code version: $QWEN_CODE_VERSION (npm $bundledNpmVersion)" `
+    -ForegroundColor Green
 Write-Host "== Building Computer Use helper ==" -ForegroundColor Yellow
 $CARGO_BIN = (Get-Command cargo -ErrorAction SilentlyContinue).Source
 if (-not $CARGO_BIN) {

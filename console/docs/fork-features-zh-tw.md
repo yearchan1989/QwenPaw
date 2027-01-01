@@ -25,7 +25,7 @@ qwenpaw app
 ```
 
 開瀏覽器入 QwenPaw 之後撳 `Ctrl+Shift+R` 強制重新整理，確保用到新介面。
-之後會再出安裝包版本，到時唔使自己 build。
+唔想自己 build 嘅話，直接用 Windows 安裝包／免安裝版，見第 11 節。
 
 ---
 
@@ -155,8 +155,9 @@ qwenpaw app
     唔入 log、唔回顯介面。
   - 揀咗嘅供應商之後被刪或無 Key，委派會直接報錯講明，
     唔會靜靜雞用返 Qwen Code 自己登入。
-  - 呢個係安裝管理，唔係將 Qwen Code 打包入 QwenPaw；
-    源碼安裝無安裝包可塞，一鍵 npm 安裝效果一樣。
+  - Windows 安裝包／免安裝版已內置 Qwen Code（見第 11 節），
+    安裝狀態會直接顯示已安裝（bundled），唔使撳安裝。
+    源碼安裝無安裝包可塞，就用上面嘅一鍵 npm 安裝，效果一樣。
   - Windows 裝完搵唔到 `qwen`，通常係 PATH 未刷新，重新啟動 QwenPaw。
 
 ## 10. 共用記憶區
@@ -173,6 +174,41 @@ qwenpaw app
     只能刪自己嘅筆記；你喺 UI 可以刪任何筆記。
   - 重複寫入同一內容自動去重；唔做背景自動合併改寫。
   - 筆記唔好寫 secret／token／密碼。
+
+## 11. Windows 安裝包／免安裝版（內置 Qwen Code）
+
+- **係乜**：唔使自己 build 嘅 Windows 桌面版，分安裝版同免安裝版，
+  兩者都內置 Qwen Code（打包喺 node-runtime 入面，同 node.exe
+  同一目錄），裝完／解壓完即可派工，唔使另外安裝 Qwen Code，
+  唔使 `/auth`。
+- **喺邊度下載**：GitHub fork 嘅 prerelease
+  `fork-windows-latest`：
+  <https://github.com/yearchan1989/QwenPaw/releases/tag/fork-windows-latest>
+  入面有三個檔：安裝版
+  `QwenPaw-Fork-<版本>-Windows-Setup.exe`、免安裝版
+  `QwenPaw-Fork-<版本>-Windows-Portable.zip`，同 `SHA256SUMS.txt`
+  校驗值。Release notes 會寫明 commit 同內置 Qwen Code 版本。
+- **點裝**：
+  1. 安裝版：雙擊 Setup.exe 跟指示安裝，之後由開始功能表開
+     QwenPaw Desktop。系統未有 WebView2 runtime 嘅話，安裝過程
+     會自動下載安裝（需要上網）。
+  2. 免安裝版：解壓 zip 到任何資料夾（唔好放需要管理員權限嘅
+     目錄），雙擊入面嘅 `qwenpaw-desktop.exe`。需要系統已有
+     WebView2 runtime（Windows 11 及大部分 Windows 10 已內置）；
+     開唔到就先裝 WebView2 runtime，或者改用安裝版。
+- **Qwen Code 點用**：同第 9 節一樣，設定 → ACP → 開
+  `qwen_code` runner，安裝狀態會顯示已安裝（bundled）；
+  「使用 QwenPaw 模型」揀供應商／模型，之後 ACP 委派即用
+  該模型執行。
+- **預設**：同源碼版共用同一份用戶資料
+  （`%USERPROFILE%\.qwenpaw`），供應商、agent、記憶全部照用，
+  唔使重新設定。
+- **注意**：
+  - 呢個係未簽名嘅 fork 自行打包，首次執行 Windows SmartScreen
+    可能彈警告，撳「更多資訊」→「仍要執行」。
+  - 免安裝版同安裝版唔好同時開，會搶同一份用戶資料。
+  - 更新就係下載新版覆蓋：安裝版直接裝新版；免安裝版解壓新版
+    到新資料夾再開，舊資料夾可刪，用戶資料唔受影響。
 
 ---
 

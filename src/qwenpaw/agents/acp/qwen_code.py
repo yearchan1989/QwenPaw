@@ -18,10 +18,12 @@ providers keep using Qwen Code's own configuration.
 from __future__ import annotations
 
 import logging
+import os
 import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
@@ -99,6 +101,7 @@ class QwenCodeStatus(BaseModel):
     """Install status of the Qwen Code CLI on this machine."""
 
     installed: bool = False
+    bundled: bool = False
     version: str = ""
     command_path: str = ""
     node_version: str = ""
@@ -116,6 +119,42 @@ class QwenCodeInstallResult(BaseModel):
 
 def _is_windows() -> bool:
     return sys.platform.startswith("win")
+
+
+def _bundled_runtime_dir() -> Path | None:
+    """Desktop-bundled Node runtime root, if the shell provided one.
+
+    The Tauri shell sets QWENPAW_DESKTOP_NODE_RUNTIME to the bundled
+    ``node-runtime`` directory (see node_runtime.py). The Windows
+    desktop package installs Qwen Code into that same directory, so
+    ``qwen.cmd`` sits next to ``node.exe`` and the ACP PATH prepend
+    finds it without any user install step.
+    """
+    root = os.environ.get("QWENPAW_DESKTOP_NODE_RUNTIME", "").strip()
+    if not root:
+        return None
+    path = Path(os.path.expandvars(root)).expanduser()
+    if path.is_file():
+        # Tolerate being handed the node executable itself.
+        path = path.parent
+        if path.name == "bin":
+            path = path.parent
+    return path
+
+
+def _bundled_tool(name: str) -> Path | None:
+    """Path of a tool inside the bundled runtime, or None."""
+    root = _bundled_runtime_dir()
+    if root is None:
+        return None
+    if _is_windows():
+        candidates = [root / f"{name}.exe", root / f"{name}.cmd"]
+    else:
+        candidates = [root / "bin" / name]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def wrap_windows_command(argv: list[str]) -> list[str]:
@@ -158,23 +197,35 @@ def _run_capture(
 
 
 def detect_qwen_code_status() -> QwenCodeStatus:
-    """Detect `qwen --version` and Node availability. Read-only."""
+    """Detect `qwen --version` and Node availability. Read-only.
+
+    The desktop-bundled runtime wins over PATH: the Windows package
+    ships Qwen Code inside it, so a bundled copy must be reported as
+    installed instead of prompting the user to npm-install another.
+    """
     status = QwenCodeStatus()
-    node_path = shutil.which("node")
+    bundled_node = _bundled_tool("node")
+    node_path = str(bundled_node) if bundled_node else shutil.which("node")
     if node_path:
         _, node_out = _run_capture([node_path, "--version"], timeout=10)
         status.node_version = parse_version(node_out) or node_out
         status.node_ok = node_major(node_out) >= MIN_NODE_MAJOR
-    qwen_path = shutil.which("qwen")
+    bundled_qwen = _bundled_tool("qwen")
+    qwen_path = str(bundled_qwen) if bundled_qwen else shutil.which("qwen")
     if not qwen_path:
         status.message = "Qwen Code CLI (qwen) not found on PATH."
         return status
     status.command_path = qwen_path
+    status.bundled = bundled_qwen is not None
     code, out = _run_capture([qwen_path, "--version"], timeout=15)
     if code == 0:
         status.installed = True
         status.version = parse_version(out)
-        status.message = "Qwen Code is installed."
+        status.message = (
+            "Qwen Code is installed (bundled with QwenPaw Desktop)."
+            if status.bundled
+            else "Qwen Code is installed."
+        )
     else:
         status.message = (
             "qwen was found but `qwen --version` failed: "
@@ -195,10 +246,14 @@ def install_qwen_code(timeout: float = 600) -> QwenCodeInstallResult:
     if status.installed:
         return QwenCodeInstallResult(
             success=True,
-            message=f"Qwen Code {status.version} is already installed.",
+            message=(
+                f"Qwen Code {status.version} is already installed"
+                + (" (bundled with QwenPaw Desktop)." if status.bundled else ".")
+            ),
             status=status,
         )
-    npm_path = shutil.which("npm")
+    bundled_npm = _bundled_tool("npm")
+    npm_path = str(bundled_npm) if bundled_npm else shutil.which("npm")
     if not npm_path:
         return QwenCodeInstallResult(
             success=False,
@@ -219,10 +274,15 @@ def install_qwen_code(timeout: float = 600) -> QwenCodeInstallResult:
             status=status,
         )
     logger.info("Installing Qwen Code via npm (user confirmed)")
-    code, out = _run_capture(
-        [npm_path, "install", "-g", QWEN_CODE_NPM_PACKAGE],
-        timeout=timeout,
-    )
+    install_argv = [npm_path, "install", "-g"]
+    if bundled_npm:
+        # Repair into the bundled runtime so qwen stays next to the
+        # bundled node.exe and the ACP PATH prepend keeps finding it.
+        root = _bundled_runtime_dir()
+        if root is not None:
+            install_argv += ["--prefix", str(root)]
+    install_argv.append(QWEN_CODE_NPM_PACKAGE)
+    code, out = _run_capture(install_argv, timeout=timeout)
     tail = out[-500:] if out else ""
     if code != 0:
         return QwenCodeInstallResult(
