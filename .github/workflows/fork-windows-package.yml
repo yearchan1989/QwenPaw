@@ -1,0 +1,304 @@
+# Fork Windows packaging: NSIS installer + portable zip, both with
+# Qwen Code bundled inside the Node runtime (qwen.cmd next to node.exe),
+# published to this fork's own prerelease. Unsigned build: Windows
+# SmartScreen will warn on first run.
+name: Fork Windows Package
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/connectors-zh-tw
+    paths:
+      - .github/workflows/fork-windows-package.yml
+      - scripts/pack-tauri/build_pyinstaller.ps1
+      - scripts/pack-tauri/build_win_pyinstaller.ps1
+      - scripts/pack-tauri/stage_node_runtime.py
+      - src/qwenpaw/agents/acp/qwen_code.py
+      - src/qwenpaw/agents/acp/node_runtime.py
+      - console/src-tauri/tauri.conf.json
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-windows-package
+  cancel-in-progress: false
+
+jobs:
+  package-windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Get version
+        id: version
+        uses: ./.github/actions/get-version
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Secure Python certificate dependencies
+        shell: bash
+        run: |
+          python -m pip install --upgrade "pip>=26.2.2"
+          python -m pip install --upgrade "certifi>=2026.10.19"
+
+      - name: Install packaging helper dependencies
+        run: python -m pip install packaging
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.4"
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: "npm"
+          cache-dependency-path: console/package-lock.json
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: console/src-tauri
+
+      - name: Install NSIS
+        uses: negrutiu/nsis-install@v2
+
+      - name: Clean dist directory
+        shell: pwsh
+        run: |
+          if (Test-Path dist) {
+            Remove-Item -Recurse -Force dist
+          }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+
+      - name: Build Tauri Windows package
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./scripts/pack-tauri/build_win_pyinstaller.ps1
+
+      - name: Stage installer, build portable, smoke test
+        id: package
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = $env:VERSION
+
+          # Bundled Qwen Code version recorded during staging.
+          $nodeRuntime = "console/src-tauri/binaries/node-runtime"
+          $qwenVersionFile = Join-Path $nodeRuntime ".qwen-code-version"
+          if (-not (Test-Path $qwenVersionFile -PathType Leaf)) {
+            throw "Bundled Qwen Code version file missing: $qwenVersionFile"
+          }
+          $qwenVersion = (Get-Content $qwenVersionFile -Raw).Trim()
+          if (-not $qwenVersion) { throw "Bundled Qwen Code version is empty" }
+          Write-Host "Bundled Qwen Code version: $qwenVersion"
+
+          # Hard smoke gate: staged bundled qwen must run.
+          $stagedQwen = Join-Path $nodeRuntime "qwen.cmd"
+          if (-not (Test-Path $stagedQwen -PathType Leaf)) {
+            throw "Bundled qwen.cmd missing: $stagedQwen"
+          }
+          $stagedOut = & $stagedQwen --version
+          if ($LASTEXITCODE -ne 0) { throw "Staged bundled qwen --version failed" }
+          Write-Host "Staged bundled qwen --version: $stagedOut"
+
+          # Installer: exactly one NSIS setup exe.
+          $installers = @(Get-ChildItem `
+            "console/src-tauri/target/release/bundle/nsis/*-setup.exe")
+          if ($installers.Count -ne 1) {
+            throw "Expected exactly one NSIS installer, found $($installers.Count)"
+          }
+          $setupName = "QwenPaw-Fork-$version-Windows-Setup.exe"
+          $setupPath = Join-Path "dist" $setupName
+          Copy-Item -Force $installers[0].FullName $setupPath
+
+          # Portable: unpack the NSIS payload so the layout is identical
+          # to an installed copy, minus uninstaller/plugin scratch dirs.
+          $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue).Source
+          if (-not $sevenZip) {
+            $candidate = Join-Path $env:ProgramFiles "7-Zip\7z.exe"
+            if (Test-Path $candidate) { $sevenZip = $candidate }
+          }
+          if (-not $sevenZip) {
+            choco install 7zip -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "Failed to install 7-Zip" }
+            $sevenZip = Join-Path $env:ProgramFiles "7-Zip\7z.exe"
+          }
+          $payload = Join-Path (Resolve-Path dist).Path "portable-payload"
+          New-Item -ItemType Directory -Force -Path $payload | Out-Null
+          & $sevenZip x $setupPath "-o$payload" -y | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "7z failed to unpack NSIS installer" }
+          Write-Host "NSIS payload top level:"
+          Get-ChildItem $payload -Force | ForEach-Object { Write-Host "  $($_.Name)" }
+          foreach ($scratch in @("uninstall.exe", '$PLUGINSDIR', '$TEMP', '$OUTDIR')) {
+            $scratchPath = Join-Path $payload $scratch
+            if (Test-Path $scratchPath) {
+              Remove-Item -Recurse -Force $scratchPath
+              Write-Host "Removed installer scratch entry: $scratch"
+            }
+          }
+
+          # Hard integrity gate: portable layout must match installed layout.
+          $required = @(
+            "qwenpaw-desktop.exe",
+            "binaries\qwenpaw-backend\qwenpaw-backend.exe",
+            "binaries\python-runtime\python\python.exe",
+            "binaries\channel-runtime",
+            "binaries\node-runtime\node.exe",
+            "binaries\node-runtime\npm.cmd",
+            "binaries\node-runtime\qwen.cmd",
+            "binaries\node-runtime\.qwen-code-version"
+          )
+          foreach ($rel in $required) {
+            if (-not (Test-Path (Join-Path $payload $rel))) {
+              throw "Portable payload missing required entry: $rel"
+            }
+          }
+
+          # Hard smoke gate: portable bundled qwen must run in place.
+          $portableQwen = Join-Path $payload "binaries\node-runtime\qwen.cmd"
+          $portableOut = & $portableQwen --version
+          if ($LASTEXITCODE -ne 0) { throw "Portable bundled qwen --version failed" }
+          Write-Host "Portable bundled qwen --version: $portableOut"
+          if ("$portableOut" -notmatch [regex]::Escape($qwenVersion)) {
+            throw "Portable qwen version '$portableOut' != recorded '$qwenVersion'"
+          }
+
+          $portableName = "QwenPaw-Fork-$version-Windows-Portable.zip"
+          $portablePath = Join-Path (Resolve-Path dist).Path $portableName
+          Push-Location $payload
+          try {
+            & $sevenZip a -tzip -mx=5 $portablePath ".\*" | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "7z failed to create portable zip" }
+          } finally {
+            Pop-Location
+          }
+          Remove-Item -Recurse -Force $payload
+
+          # Verify the zip really carries the bundled qwen shim.
+          $listing = & $sevenZip l $portablePath
+          if ($LASTEXITCODE -ne 0) { throw "7z failed to list portable zip" }
+          if (-not ($listing -match 'node-runtime\\qwen\.cmd')) {
+            throw "Portable zip does not contain binaries\node-runtime\qwen.cmd"
+          }
+
+          $setup = Get-Item $setupPath
+          $portable = Get-Item $portablePath
+          $setupHash = (Get-FileHash -Algorithm SHA256 $setup.FullName).Hash.ToLowerInvariant()
+          $portableHash = (Get-FileHash -Algorithm SHA256 $portable.FullName).Hash.ToLowerInvariant()
+          @(
+            "$setupHash  $setupName"
+            "$portableHash  $portableName"
+          ) | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"
+
+          "qwen_version=$qwenVersion" >> $env:GITHUB_OUTPUT
+          "setup_name=$setupName" >> $env:GITHUB_OUTPUT
+          "portable_name=$portableName" >> $env:GITHUB_OUTPUT
+          "setup_size=$($setup.Length)" >> $env:GITHUB_OUTPUT
+          "portable_size=$($portable.Length)" >> $env:GITHUB_OUTPUT
+          "setup_sha256=$setupHash" >> $env:GITHUB_OUTPUT
+          "portable_sha256=$portableHash" >> $env:GITHUB_OUTPUT
+
+          @"
+          ## Fork Windows package
+          - QwenPaw version: $version
+          - Bundled Qwen Code: $qwenVersion
+          - $setupName ($($setup.Length) bytes) sha256 $setupHash
+          - $portableName ($($portable.Length) bytes) sha256 $portableHash
+          "@ >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload Windows package artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: QwenPaw-Fork-Windows-${{ steps.version.outputs.version }}
+          path: |
+            dist/QwenPaw-Fork-*-Windows-Setup.exe
+            dist/QwenPaw-Fork-*-Windows-Portable.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Publish prerelease on this fork
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          QWEN_VERSION: ${{ steps.package.outputs.qwen_version }}
+          SETUP_NAME: ${{ steps.package.outputs.setup_name }}
+          PORTABLE_NAME: ${{ steps.package.outputs.portable_name }}
+          SETUP_SIZE: ${{ steps.package.outputs.setup_size }}
+          PORTABLE_SIZE: ${{ steps.package.outputs.portable_size }}
+          SETUP_SHA256: ${{ steps.package.outputs.setup_sha256 }}
+          PORTABLE_SHA256: ${{ steps.package.outputs.portable_sha256 }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = "fork-windows-latest"
+          $notes = @"
+          # QwenPaw Fork Windows 包（安裝版 + 免安裝版）
+
+          - QwenPaw 版本：$env:VERSION
+          - 內置 Qwen Code 版本：$env:QWEN_VERSION（已打包入 node-runtime，唔使另外安裝，唔使 /auth）
+          - Commit：$env:GITHUB_SHA
+          - Workflow run：$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID
+
+          ## 下載邊個
+
+          - ``$env:SETUP_NAME``（$env:SETUP_SIZE bytes）：安裝版，雙擊安裝。安裝過程如系統未有 WebView2 runtime，會自動下載安裝（需要上網）。
+          - ``$env:PORTABLE_NAME``（$env:PORTABLE_SIZE bytes）：免安裝版，解壓到任何資料夾，雙擊 ``qwenpaw-desktop.exe`` 即可。需要系統已有 WebView2 runtime（Windows 11 及大部分 Windows 10 已內置）；無嘅話請先用安裝版或自行安裝 WebView2 runtime。
+          - ``SHA256SUMS.txt``：兩個檔案嘅 SHA256 校驗值。
+
+          SHA256：
+          - ``$env:SETUP_NAME``：``$env:SETUP_SHA256``
+          - ``$env:PORTABLE_NAME``：``$env:PORTABLE_SHA256``
+
+          ## Qwen Code 點用
+
+          Qwen Code 已內置，唔使再撳安裝、唔使開 terminal。入 QwenPaw 設定 → ACP → 開 ``qwen_code`` runner，「使用 QwenPaw 模型」揀供應商／模型（包括第三方中轉），之後 ACP 委派就會用該模型執行，唔使喺 Qwen Code 入面 /auth。
+
+          ## 注意
+
+          - 呢個係未簽名嘅 fork 自行打包，首次執行 Windows SmartScreen 可能彈警告，撳「更多資訊」→「仍要執行」。
+          - 免安裝版同安裝版共用同一份用戶資料（``%USERPROFILE%\.qwenpaw``），唔好同時開兩個。
+          "@
+          $notesPath = Join-Path $env:RUNNER_TEMP "fork-windows-release-notes.md"
+          Set-Content -Encoding utf8 -Path $notesPath -Value $notes
+
+          $assets = @(
+            (Join-Path "dist" $env:SETUP_NAME),
+            (Join-Path "dist" $env:PORTABLE_NAME),
+            "dist/SHA256SUMS.txt"
+          )
+          # Recreate the fixed-tag prerelease so the tag always points at
+          # the commit these assets were built from.
+          $previousEap = $ErrorActionPreference
+          $ErrorActionPreference = "Continue"
+          gh release view $tag --repo $env:GITHUB_REPOSITORY 2>$null | Out-Null
+          $releaseExists = ($LASTEXITCODE -eq 0)
+          $ErrorActionPreference = $previousEap
+          if ($releaseExists) {
+            gh release delete $tag --repo $env:GITHUB_REPOSITORY --yes --cleanup-tag
+            if ($LASTEXITCODE -ne 0) { throw "Failed to delete previous prerelease" }
+          }
+          gh release create $tag @assets `
+            --repo $env:GITHUB_REPOSITORY `
+            --target $env:GITHUB_SHA `
+            --prerelease `
+            --title "QwenPaw Fork Windows $env:VERSION（內置 Qwen Code $env:QWEN_VERSION）" `
+            --notes-file $notesPath
+          if ($LASTEXITCODE -ne 0) { throw "Failed to create prerelease" }
+          Write-Host "Published prerelease $tag"
