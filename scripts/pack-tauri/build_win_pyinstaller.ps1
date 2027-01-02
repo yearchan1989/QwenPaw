@@ -7,6 +7,14 @@
 param()
 
 $ErrorActionPreference = "Stop"
+
+# Vite/tsc frontend builds OOM at Node's default ~4GB heap on CI;
+# raise it (runner has ~16GB) unless the caller already set a limit.
+if ($env:NODE_OPTIONS -notmatch 'max-old-space-size') {
+    $env:NODE_OPTIONS = (($env:NODE_OPTIONS, '--max-old-space-size=8192') |
+        Where-Object { $_ }) -join ' '
+}
+
 $REPO_ROOT = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Set-Location $REPO_ROOT
 
